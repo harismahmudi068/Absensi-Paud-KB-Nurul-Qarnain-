@@ -42,7 +42,25 @@
       ]
     },
     {
-      "source": "/*.html",
+      "source": "/portal.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/pwa-install-test.html",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/pwa-install-test-manifest.html",
       "headers": [
         {
           "key": "Cache-Control",
@@ -52,6 +70,15 @@
     },
     {
       "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, must-revalidate"
+        }
+      ]
+    },
+    {
+      "source": "/manifest-absensi.webmanifest",
       "headers": [
         {
           "key": "Cache-Control",
@@ -70,15 +97,6 @@
     },
     {
       "source": "/css/(.*)",
-      "headers": [
-        {
-          "key": "Cache-Control",
-          "value": "no-cache, must-revalidate"
-        }
-      ]
-    },
-    {
-      "source": "/manifest-absensi.webmanifest",
       "headers": [
         {
           "key": "Cache-Control",
