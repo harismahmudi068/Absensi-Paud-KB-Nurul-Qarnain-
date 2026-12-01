@@ -492,7 +492,7 @@ async function aksiPush(req, res) {
         isi: 'Notifikasi untuk ananda ' + nama + ' telah aktif di HP ini.\nMulai sekarang, informasi ananda mengenai absensi, piket, tabungan, hafalan, dan informasi sekolah lainnya akan dikirimkan ke HP yang terdaftar ini.',
         url: '/p/' + k,
         tag: 'push-aktif-' + id + '-' + Buffer.from(ep).toString('base64url').slice(-20),
-        ikon: 'piket'
+        ikon: 'hadir'
       };
       await webpush.sendNotification(
         { endpoint: ep, keys: { p256dh, auth } },
