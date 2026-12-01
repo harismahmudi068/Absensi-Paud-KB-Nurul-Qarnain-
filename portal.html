@@ -36,6 +36,17 @@ html[data-tm=n] .bnav button{color:#d2dcf5}
 html[data-tm=n] .bnav button.on{background:rgba(154,127,224,.34);color:#fff}
 .kdlspin{display:inline-block;width:15px;height:15px;border:2px solid rgba(255,255,255,.45);border-top-color:#fff;border-radius:50%;vertical-align:-3px;margin-right:7px;animation:kspin .7s linear infinite}
 @keyframes kspin{to{transform:rotate(360deg)}}
+.push-aktivasi{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:22px;background:rgba(8,25,15,.42);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+.push-aktivasi[hidden]{display:none}.push-aktivasi-card{width:min(280px,100%);padding:26px 20px 22px;border-radius:22px;background:rgba(255,255,255,.97);color:#16301f;text-align:center;box-shadow:0 18px 55px rgba(0,0,0,.28);animation:pushAktivasiMasuk .28s ease both}
+.push-aktivasi-icon{width:68px;height:68px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;background:#e5f5e9;color:#168044;font-size:36px;font-weight:900}
+.push-aktivasi.memuat .push-aktivasi-icon{border:5px solid #d9e9df;border-top-color:#159447;background:transparent;animation:kspin .8s linear infinite}
+.push-aktivasi.berhasil .push-aktivasi-icon{animation:pushAktivasiBerhasil .45s cubic-bezier(.2,1.5,.5,1) both}
+.push-aktivasi.gagal .push-aktivasi-icon{background:#fff0ef;color:#c0342b}
+.push-aktivasi-title{font-size:18px;font-weight:900}.push-aktivasi-desc{font-size:13px;color:#526a5a;margin-top:5px}
+@keyframes pushAktivasiMasuk{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes pushAktivasiBerhasil{from{transform:scale(.5);opacity:.2}to{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.push-aktivasi-card,.push-aktivasi.memuat .push-aktivasi-icon,.push-aktivasi.berhasil .push-aktivasi-icon{animation:none}}
+
 .clk{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:14px}
 .pill{background:rgba(8,40,22,.62);border:1px solid rgba(255,255,255,.18);border-radius:12px;padding:6px 13px;font-weight:800;color:#4dff8f;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 #jm{font-size:21px}#jm small{font-size:13px}#jm i{font-style:normal;animation:bk 1s steps(1) infinite}#tg{font-size:13px}
@@ -815,7 +826,20 @@ async function pushRender(d,galat){if(!d)return;
  if(galat)h+='<div class="mu" style="color:#c0342b;margin-top:6px">'+esc(galat)+'</div>';
  box.innerHTML='<div class="panel ct"><div class="ph">🔔 Notifikasi</div><div class="pb">'+h+'</div></div>'}
 let pushAktifkanJalan=false;
-async function pushAktifkan(){if(pushAktifkanJalan)return;pushAktifkanJalan=true;try{
+function pushAktivasiTampil(mode){
+ let el=document.getElementById('pushAktivasiStatus');
+ if(!el){el=document.createElement('div');el.id='pushAktivasiStatus';el.className='push-aktivasi';el.hidden=true;el.setAttribute('role','status');el.setAttribute('aria-live','polite');el.innerHTML='<div class="push-aktivasi-card"><div class="push-aktivasi-icon"></div><div class="push-aktivasi-title"></div><div class="push-aktivasi-desc"></div></div>';document.body.appendChild(el)}
+ el.className='push-aktivasi '+mode;el.hidden=false;
+ const icon=el.querySelector('.push-aktivasi-icon'),title=el.querySelector('.push-aktivasi-title'),desc=el.querySelector('.push-aktivasi-desc');
+ if(mode==='memuat'){icon.textContent='';title.textContent='Mengaktifkan notifikasi…';desc.textContent='Mohon tunggu sebentar'}
+ else if(mode==='berhasil'){icon.textContent='✓';title.textContent='Berhasil!';desc.textContent='Notifikasi berhasil diaktifkan di HP ini'}
+ else{icon.textContent='!';title.textContent='Belum berhasil';desc.textContent='Periksa pesan kendala pada halaman ini'}
+}
+function pushAktivasiSembunyi(){const el=document.getElementById('pushAktivasiStatus');if(el)el.hidden=true}
+async function pushAktifkan(){if(pushAktifkanJalan)return;pushAktifkanJalan=true;let sukses=false;
+ const tombol=[...document.querySelectorAll('button[onclick="pushAktifkan()"]')];tombol.forEach(b=>{b.disabled=true;b.setAttribute('aria-busy','true')});
+ pushAktivasiTampil('memuat');
+ try{
   if(!S.vapid)throw new Error('Notifikasi belum siap dari sisi sekolah');
   const izin=await Notification.requestPermission();
   if(izin!=='granted')throw new Error(izin==='denied'?'Izin notifikasi ditolak. Izinkan lewat pengaturan situs lalu coba lagi.':'Izin notifikasi belum diberikan');
@@ -827,8 +851,11 @@ async function pushAktifkan(){if(pushAktifkanJalan)return;pushAktifkanJalan=true
    if(!sama){try{await sub.unsubscribe()}catch(_){}sub=null}}
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:kunci});
   await pushDaftar(sub,pkPilihan(),true,true);
-  localStorage.removeItem(PK_OFF);await pushRender(S.pd)
- }catch(e){await pushRender(S.pd,(e&&e.message)||'Gagal mengaktifkan notifikasi')}finally{pushAktifkanJalan=false}}
+  localStorage.removeItem(PK_OFF);await pushRender(S.pd);sukses=true;
+  pushAktivasiTampil('berhasil');await new Promise(r=>setTimeout(r,1600));
+ }catch(e){await pushRender(S.pd,(e&&e.message)||'Gagal mengaktifkan notifikasi');pushAktivasiTampil('gagal');await new Promise(r=>setTimeout(r,2200))}
+ finally{pushAktivasiSembunyi();tombol.forEach(b=>{b.disabled=false;b.removeAttribute('aria-busy')});pushAktifkanJalan=false}
+}
 async function pushPilih(){try{
   const pil=pkPilihan();['piket','absensi','tabungan','hafalan'].forEach(k=>{const c=document.getElementById('pkc_'+k);if(c)pil[k]=!!c.checked});
   localStorage.setItem(PK_PIL,JSON.stringify(pil));
