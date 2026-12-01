@@ -36,10 +36,18 @@ function cariKartuInput(el){kkQ=el.value;kartuFilter()}
 function linkSiswa(s){return Kartu.urlPortal(s.kode_qr)}
 async function salinLink(t){try{await navigator.clipboard.writeText(t);return true}catch(e){try{const a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0;top:0;left:0';document.body.appendChild(a);a.select();const ok=document.execCommand('copy');a.remove();return ok}catch(x){return false}}}
 function waLokal(w){return '0'+String(w).replace(/^62/,'')}
+/* teks pesan WA tautan halaman siswa untuk orang tua: bahasa sederhana, ada daftar kegunaan dan 3 langkah (Chrome, notifikasi, pasang aplikasi) */
 function pesanLink(arr){const sk=ns();let isi;
- if(arr.length===1){const s=arr[0];isi='Berikut tautan halaman ananda di '+sk+'.\nNama : *'+s.nama+'*\nNISN : *'+(s.nisn||'-')+'*\nKelas : '+s.kelas+'\n\n🔗 '+linkSiswa(s)}
- else isi='Berikut tautan halaman ananda di '+sk+'.\n\n'+arr.map((s,i)=>(i+1)+'. *'+s.nama+'* ('+s.kelas+')\n🔗 '+linkSiswa(s)).join('\n\n');
- return 'Kepada Yth\nBapak/Ibu\n*Di_Tempat*\n\n_Assalamualaikum warohmatullahi wabarakatuh_\n\n'+isi+'\n\nMelalui tautan ini Bapak/Ibu dapat melihat kartu, absensi, dan data ananda. Mohon tautan tidak dibagikan kepada orang lain.\n\n💡 *Saran:* buka tautan dengan *Google Chrome* agar notifikasi absensi ananda dapat diaktifkan.\n\nTerima kasih 🙏🏻\n_Waalaikumsalam warahmatullahi wabarakatuh_'}
+ if(arr.length===1){const s=arr[0];isi='Berikut ini tautan halaman ananda di '+sk+'.\n\nNama : *'+s.nama+'*\nNISN : *'+(s.nisn||'-')+'*\nKelas : '+s.kelas+'\n\n🔗 '+linkSiswa(s)}
+ else isi='Berikut ini tautan halaman ananda di '+sk+'.\n\n'+arr.map((s,i)=>(i+1)+'. *'+s.nama+'* ('+s.kelas+')\n🔗 '+linkSiswa(s)).join('\n\n');
+ return 'Kepada Yth.\nBapak/Ibu Wali Murid\n*Di tempat*\n\n_Assalamualaikum warahmatullahi wabarakatuh_\n\n'+isi
+  +'\n\n*Lewat tautan ini, Bapak/Ibu bisa:*\n• Melihat dan memperbaiki kartu siswa, foto, dan data ananda\n• Melihat absensi ananda\n• Melaporkan jika ananda izin atau sakit'
+  +'\n\n⚠️ *Mohon tautan ini tidak dibagikan kepada orang lain.*'
+  +'\n\n*Cara membuka dan memakainya:*'
+  +'\n\n1️⃣ *Buka tautan di Google Chrome.*\nSalin (copy) tautan di atas, lalu tempel (paste) di kolom alamat Google Chrome dan tekan Enter.'
+  +'\n\n2️⃣ *Aktifkan notifikasi.*\nKetuk gambar lonceng 🔔 di pojok kanan atas halaman, lalu pilih *Izinkan*. Dengan begitu, Bapak/Ibu akan mendapat pemberitahuan saat ananda hadir.'
+  +'\n\n3️⃣ *Pasang aplikasinya (disarankan).*\nPasang (install) aplikasi di layar utama HP agar lebih mudah dibuka tanpa perlu menyalin tautan lagi.'
+  +'\n\nTerima kasih 🙏🏻\n\n_Wassalamualaikum warahmatullahi wabarakatuh_'}
 const kkNm=()=>kk==='*'?'semua kelas':'kelas '+kk;
 function kelasLink(){return act().filter(s=>kk==='*'||s.kelas===kk).sort((a,b)=>(kk==='*'?kCmp(a,b):0)||String(a.nama).localeCompare(String(b.nama),'id'))}
 function grupLink(list){const m=new Map(),tanpa=[];list.forEach(s=>{if(!s.kode_qr||!s.wa){tanpa.push(s);return}const k=String(s.wa);if(!m.has(k))m.set(k,{wa:k,arr:[]});m.get(k).arr.push(s)});const g=[...m.values()];g.forEach(x=>x.pan=x.arr.map(s=>s.pan||s.nama).join(', '));return {g,tanpa}}
