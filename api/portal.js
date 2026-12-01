@@ -443,7 +443,7 @@ async function aksiPush(req, res) {
   const k = String(b.k || '').trim();
   if (!RE_KODE.test(k)) return res.status(404).json(TIDAK_ADA);
   try {
-    const s0 = await cariAktif(k, 'id,sekolah_id,aktif');
+    const s0 = await cariAktif(k, 'id,sekolah_id,aktif,nama');
     if (!s0) return res.status(404).json(TIDAK_ADA);
     const sid = Number(s0.sekolah_id), id = Number(s0.id);
     if (!Number.isInteger(sid) || !Number.isInteger(id)) return res.status(404).json(TIDAK_ADA);
@@ -476,6 +476,30 @@ async function aksiPush(req, res) {
     }
     await L.panggil('/rest/v1/push_langganan?on_conflict=siswa_id,endpoint', 'POST', baris,
       { Prefer: 'resolution=merge-duplicates,return=minimal' });
+
+    // Push konfirmasi hanya dikirim setelah orang tua menekan tombol aktivasi.
+    // Pendaftaran ulang otomatis dan perubahan kategori tidak mengirim pesan berulang.
+    if (b.konfirmasi_aktif === true) {
+      const pub = String(process.env.VAPID_PUBLIC_KEY || '').trim();
+      const priv = String(process.env.VAPID_PRIVATE_KEY || '').trim();
+      const subj = String(process.env.VAPID_SUBJECT || '').trim();
+      if (!pub || !priv || !subj) throw new Error('Konfigurasi VAPID belum lengkap');
+      const webpush = require('web-push');
+      webpush.setVapidDetails(subj, pub, priv);
+      const nama = bersih(s0.nama) || 'Ananda';
+      const payload = {
+        judul: '🔔Notifikasi Berhasil Diaktifkan',
+        isi: 'Notifikasi untuk ananda ' + nama + ' telah aktif di HP ini.\\nMulai sekarang, informasi ananda mengenai absensi, piket, tabungan, hafalan, dan informasi sekolah lainnya akan dikirimkan ke HP yang terdaftar ini.',
+        url: '/p/' + k,
+        tag: 'push-aktif-' + id + '-' + Buffer.from(ep).toString('base64url').slice(-20),
+        ikon: 'piket'
+      };
+      await webpush.sendNotification(
+        { endpoint: ep, keys: { p256dh, auth } },
+        JSON.stringify(payload),
+        { TTL: 3600, urgency: 'high', timeout: 8000 }
+      );
+    }
     return res.status(200).json({ ok: true });
   } catch (e) {
     console.error('portal push:', e && e.message);
