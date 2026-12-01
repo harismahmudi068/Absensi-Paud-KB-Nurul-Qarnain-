@@ -1,93 +1,90 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8"><link rel="apple-touch-icon" href="/ikon-180.png"><link rel="icon" type="image/png" href="/ikon-192.png"><link rel="manifest" href="/manifest-absensi.webmanifest"><meta name="application-name" content="Absensi 1486"><meta name="apple-mobile-web-app-title" content="Absensi 1486"><script defer src="/js/pwa-absensi.js"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script src="/js/viewport.js"></script><title>Sistem Absensi</title><meta name="theme-color" content="#166534"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
+<html lang="id"><head><meta charset="utf-8"><link rel="apple-touch-icon" href="/ikon-180.png"><link rel="icon" type="image/png" href="/ikon-192.png"><link rel="manifest" href="/manifest-absensi.webmanifest"><meta name="application-name" content="Absensi 1486"><meta name="apple-mobile-web-app-title" content="Absensi 1486"><script defer src="/js/pwa-absensi.js"></script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><script src="/js/viewport.js"></script><title>Sistem Absensi</title><meta name="description" content="Sistem absensi, tabungan, hafalan, dan rapor siswa untuk PAUD dan KB."><meta name="theme-color" content="#166534"><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="preconnect" href="https://cdn.jsdelivr.net"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
 <link rel="stylesheet" href="/css/index.css">
+<style>#splash{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;background:var(--bg,#f6fbf5);color:var(--tx,#20352a);font-family:'Plus Jakarta Sans',system-ui,sans-serif}#splash .sp-box{text-align:center;padding:0 24px}#splash .sp-logo{font-size:44px;line-height:1}#splash .sp-spin{width:28px;height:28px;margin:14px auto 10px;border:3px solid rgba(22,101,52,.2);border-top-color:#166534;border-radius:50%;animation:spSpin .8s linear infinite}#splash b{font-size:14px;font-weight:600}@keyframes spSpin{to{transform:rotate(360deg)}}#lg:not(.hid)~#splash,#dua:not(.hid)~#splash,#ap:not(.hid)~#splash{display:none}</style>
 <script src="/js/theme.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.108.1/dist/umd/supabase.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-<script src="/js/kartu.js?v=20261106b"></script>
-<script src="/js/rapor.js?v=20261106a"></script>
-<script src="/js/rapor-p.js?v=20261107a"></script>
-<script src="/js/rapor-m.js?v=20261107a"></script>
-
-
-<!--/patch-v2-->
-
-
-
-
-<script id="patch-v3-js" src="/js/patch-v3.js"></script>
-
-
+<script defer id="patch-v3-js" src="/js/patch-v3.js?v=20261129a"></script>
 </head><body>
-<div id="lg" class="login hid"><div class="lbox"><div class="logo">🏫</div><h2 id="lnm" style="text-align:center;margin:0 0 4px">Selamat Datang</h2><p class="mu" style="text-align:center;margin:0 0 16px">di Sistem Absensi. Silakan masukkan username dan kata sandi Anda.</p>
-<label class="mu">Username</label><input id="lu" class="input" autocomplete="username" autocapitalize="none"><label class="mu">Kata sandi</label><input id="lp" type="password" class="input" autocomplete="current-password" onkeydown="if(event.key==='Enter')masuk()">
+<div id="lg" class="login hid" role="main"><div class="lbox"><div class="logo">🏫</div><h2 id="lnm" style="text-align:center;margin:0 0 4px">Selamat Datang</h2><p class="mu" style="text-align:center;margin:0 0 16px">di Sistem Absensi. Silakan masukkan username dan kata sandi Anda.</p>
+<label class="mu" for="lu">Username</label><input id="lu" class="input" autocomplete="username" autocapitalize="none"><label class="mu" for="lp">Kata sandi</label><input id="lp" type="password" class="input" autocomplete="current-password" onkeydown="if(event.key==='Enter')masuk()">
 <button id="lb" class="btn success" style="width:100%" onclick="masuk()">Masuk</button><button id="lpk" type="button" class="btn soft hid" style="width:100%;margin-top:8px" onclick="masukPasskey()">🔐 Masuk dengan sidik jari / passkey</button><div id="lerr" class="mu" style="color:var(--rd);margin-top:10px;text-align:center"></div>
 <p class="mu" style="text-align:center;margin:14px 0 0">Lupa sandi atau username? <a href="#" onclick="formReset();return false">Atur ulang akun</a></p><p class="mu" style="text-align:center;margin:8px 0 0">Sekolah Anda belum terdaftar? <a href="#" onclick="formDaftarSekolah();return false">Daftarkan sekolah</a></p><p class="mu" style="text-align:center;margin:8px 0 0">Butuh bantuan? <a href="https://wa.me/6285117441486" target="_blank" rel="noopener">Hubungi Developer via WhatsApp</a></p></div></div>
-<div id="dua" class="login hid"><div class="lbox"><div class="logo">🔐</div><h2 style="text-align:center;margin:0 0 4px">Verifikasi 2 langkah</h2><div id="duaIsi"></div><div id="duaErr" class="mu" style="color:var(--rd);margin-top:10px;text-align:center"></div><p class="mu" style="text-align:center;margin:14px 0 0"><a href="#" onclick="batalDuaFaktor();return false">Batal dan kembali ke halaman masuk</a></p></div></div>
+<div id="dua" class="login hid" role="main"><div class="lbox"><div class="logo">🔐</div><h2 style="text-align:center;margin:0 0 4px">Verifikasi 2 langkah</h2><div id="duaIsi"></div><div id="duaErr" class="mu" style="color:var(--rd);margin-top:10px;text-align:center"></div><p class="mu" style="text-align:center;margin:14px 0 0"><a href="#" onclick="batalDuaFaktor();return false">Batal dan kembali ke halaman masuk</a></p></div></div>
 <div class="app hid" id="ap">
 <aside class="sidebar"><div class="brand"><div class="logo">🏫</div><div><b id="bnm">Sistem Absensi</b><br><small>Sistem Absensi</small></div></div><nav id="sn" class="nav"></nav><div class="foot"><a class="wab" href="https://wa.me/6285117441486" target="_blank" rel="noopener">💬 Bantuan via WhatsApp</a>Anak Hebat Berawal dari<br>Kebiasaan Baik ♡</div></aside>
 <main class="main"><header class="top"><button class="hamb" onclick="drw(1,1)">☰</button><div style="flex:1;min-width:0"><small id="who" style="font-size:14px;opacity:1;font-weight:700"></small></div><button class="btn soft sm dash-search-toggle" id="dashSearchToggle" type="button" onclick="pencarianToggle()" aria-label="Cari menu" title="Cari menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button><div class="pill dtp" id="dt"></div><button class="tm" id="tmBtn" type="button" onclick="tmToggle()" aria-label="Mode gelap" aria-pressed="false" title="Mode terang / gelap"><i class="tmk"><svg class="k-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg><svg class="k-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4 6.5 6.5 0 0 0 20 14.5z"/></svg></i></button><a class="hb wab" href="https://wa.me/6285117441486" target="_blank" rel="noopener" title="Bantuan via WhatsApp">💬</a><button class="pill keluar-ic" type="button" onclick="tanyaKeluar()" aria-label="Keluar" title="Keluar"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg></button></header>
-<div id="dashSearchPanel" class="dash-search-panel" hidden><div class="dash-search-inner"><span class="dash-search-icon">🔎</span><input id="dashSearchInput" type="search" class="input" placeholder="Cari menu atau fitur, misalnya alpa otomatis..." autocomplete="off" oninput="pencarianInput(this.value)" onkeydown="pencarianKey(event)"><button type="button" class="btn soft sm" onclick="pencarianTutup()" aria-label="Tutup pencarian">✕</button></div><div id="dashSearchResults" class="dash-search-results" role="listbox" aria-label="Hasil pencarian"></div></div>
+<div id="dashSearchPanel" class="dash-search-panel" hidden><div class="dash-search-inner"><span class="dash-search-icon">🔎</span><input id="dashSearchInput" type="search" class="input" placeholder="Cari menu atau fitur, misalnya alpa otomatis..." aria-label="Cari menu atau fitur" autocomplete="off" oninput="pencarianInput(this.value)" onkeydown="pencarianKey(event)"><button type="button" class="btn soft sm" onclick="pencarianTutup()" aria-label="Tutup pencarian">✕</button></div><div id="dashSearchResults" class="dash-search-results" role="listbox" aria-label="Hasil pencarian"></div></div>
 <section class="content" id="v"></section></main></div>
+<div id="splash" role="status"><div class="sp-box"><div class="sp-logo">🏫</div><div class="sp-spin"></div><b>Memuat...</b></div></div>
+<script>(function(){try{if(!localStorage.getItem('sb-qhlswhoxlxgcvftrzhap-auth-token')){var l=document.getElementById('lg');if(l){l.classList.remove('hid');window.masuk=function(){var e=document.getElementById('lerr');if(e)e.textContent='Sedang memuat, coba lagi sebentar...'}}}}catch(x){}})();setTimeout(function(){var s=document.getElementById('splash');if(s&&getComputedStyle(s).display!=='none'){var t=s.querySelector('b');if(t)t.textContent='Jika halaman tidak muncul, periksa internet lalu muat ulang.'}},15000)</script>
 <nav class="bottom hid" id="bn"></nav>
 <div class="mb" id="drw" onclick="if(event.target===this)drw(0)"><div class="modal"><div class="mh"><b>Menu</b><button onclick="drw(0)">✕</button></div><div class="mbody"><div id="dn" class="nav"></div></div></div></div>
 <div class="mb" id="md" onclick="if(event.target===this&&!this.classList.contains('besar'))tutupM()"><div class="modal"><div class="mh"><b id="mt"></b><button onclick="tutupM()">✕</button></div><div class="mbody" id="mbd"></div><div class="mf"><button class="btn soft" id="mtp" onclick="tutupM()">Tutup</button><button class="btn success" id="ms">Simpan</button></div></div></div>
 <div class="mb" id="fk" style="z-index:140" onclick="if(event.target===this)fotoBatal()"><div class="modal" style="width:min(380px,100%);height:auto;max-height:94vh"><div class="mh"><b>Atur foto</b><button onclick="fotoBatal()">✕</button></div><div class="mbody" style="text-align:center"><div class="mu" style="font-size:13px;margin-bottom:10px">Geser foto untuk mengatur posisi. Cubit layar atau pakai penggeser untuk memperbesar.</div><canvas id="fkc" width="480" height="640" style="width:240px;height:320px;max-width:100%;touch-action:none;border-radius:14px;border:3px solid var(--g);background:#eef6f1;cursor:grab"></canvas><div style="display:flex;align-items:center;gap:10px;margin-top:12px;padding:0 6px"><span aria-hidden="true">🔍</span><input id="fkz" type="range" min="1" max="3" step="0.01" value="1" style="flex:1" aria-label="Perbesar foto"></div></div><div class="mf" style="justify-content:center"><button class="btn soft" onclick="fotoBatal()">Batal</button><button class="btn success" id="fkok">Lanjut</button></div></div></div>
-<div class="mb" id="kal" style="z-index:140" onclick="if(event.target===this)kalTutup()"><div class="modal" style="width:min(400px,100%);height:auto;max-height:94vh"><div class="mh"><b>⚙ Kalibrasi cetak belakang</b><button onclick="kalTutup()">✕</button></div><div class="mbody" style="text-align:center"><div class="mu" style="font-size:13px;margin-bottom:10px">Geser posisi kartu pada PDF <b>belakang</b> bila hasil cetak bolak-balik kurang pas. Positif = ke kanan / ke bawah. PDF depan tidak terpengaruh.</div><div id="kalPrev"></div><div class="kalrow"><span>Geser X (mm)</span><button type="button" onclick="kalUbah('x',-0.1)" aria-label="Kurangi X">−</button><input id="kalx" class="input" type="number" step="0.1" min="-5" max="5" inputmode="decimal" onchange="kalIsi('x',this.value)"><button type="button" onclick="kalUbah('x',0.1)" aria-label="Tambah X">+</button></div><div class="kalrow"><span>Geser Y (mm)</span><button type="button" onclick="kalUbah('y',-0.1)" aria-label="Kurangi Y">−</button><input id="kaly" class="input" type="number" step="0.1" min="-5" max="5" inputmode="decimal" onchange="kalIsi('y',this.value)"><button type="button" onclick="kalUbah('y',0.1)" aria-label="Tambah Y">+</button></div><div class="mu" style="font-size:12px;margin-top:6px">Rentang -5 sampai +5 mm. Tersimpan di perangkat ini.</div></div><div class="mf" style="flex-wrap:wrap;justify-content:center"><button class="btn soft sm" onclick="kalNol()">Reset ke 0</button><button class="btn soft sm" onclick="kalUji(this)">🧪 Cetak lembar uji</button><button class="btn success sm" onclick="kalSimpan()">Simpan</button></div></div></div>
+<div class="mb" id="kal" style="z-index:140" onclick="if(event.target===this)kalTutup()"><div class="modal" style="width:min(400px,100%);height:auto;max-height:94vh"><div class="mh"><b>⚙ Kalibrasi cetak belakang</b><button onclick="kalTutup()">✕</button></div><div class="mbody" style="text-align:center"><div class="mu" style="font-size:13px;margin-bottom:10px">Geser posisi kartu pada PDF <b>belakang</b> bila hasil cetak bolak-balik kurang pas. Positif = ke kanan / ke bawah. PDF depan tidak terpengaruh.</div><div id="kalPrev"></div><div class="kalrow"><span>Geser X (mm)</span><button type="button" onclick="kalUbah('x',-0.1)" aria-label="Kurangi X">−</button><input id="kalx" class="input" type="number" step="0.1" min="-5" max="5" inputmode="decimal" aria-label="Geser X (mm)" onchange="kalIsi('x',this.value)"><button type="button" onclick="kalUbah('x',0.1)" aria-label="Tambah X">+</button></div><div class="kalrow"><span>Geser Y (mm)</span><button type="button" onclick="kalUbah('y',-0.1)" aria-label="Kurangi Y">−</button><input id="kaly" class="input" type="number" step="0.1" min="-5" max="5" inputmode="decimal" aria-label="Geser Y (mm)" onchange="kalIsi('y',this.value)"><button type="button" onclick="kalUbah('y',0.1)" aria-label="Tambah Y">+</button></div><div class="mu" style="font-size:12px;margin-top:6px">Rentang -5 sampai +5 mm. Tersimpan di perangkat ini.</div></div><div class="mf" style="flex-wrap:wrap;justify-content:center"><button class="btn soft sm" onclick="kalNol()">Reset ke 0</button><button class="btn soft sm" onclick="kalUji(this)">🧪 Cetak lembar uji</button><button class="btn success sm" onclick="kalSimpan()">Simpan</button></div></div></div>
 <div class="mb" id="mlp" style="z-index:151"><div class="modal" style="width:min(440px,100%);height:auto;max-height:92vh"><div class="mh"><b>🏖 Pilih kelas yang diliburkan</b><button type="button" onclick="tutupPilihLibur(null)">✕</button></div><div class="mbody"><div class="note" style="margin-bottom:10px">Centang satu atau beberapa kelas. Semua siswa aktif pada kelas yang dipilih akan ditandai Libur untuk tanggal yang sedang dipilih.</div><div class="tb" style="justify-content:space-between;margin-bottom:8px"><b id="mlp-jumlah">0 kelas dipilih</b><button type="button" class="btn soft sm" onclick="pilihSemuaLibur()">Pilih semua</button></div><div id="mlp-list" style="display:grid;gap:8px;max-height:35vh;overflow:auto"></div><div class="note" id="mlp-info" style="margin-top:10px"></div><label for="mlp-keterangan" style="display:block;font-weight:800;margin:12px 0 6px">Keterangan pesan <span class="mu" style="font-weight:500">(opsional)</span></label><textarea id="mlp-keterangan" class="input" rows="3" maxlength="500" placeholder="Contoh: Kegiatan belajar diliburkan karena ada kegiatan sekolah..." oninput="mlpKeterangan=this.value" style="width:100%;resize:vertical;min-height:76px"></textarea><div class="mu" style="font-size:11px;margin-top:4px">Jika dikosongkan, bagian keterangan tidak akan ditampilkan dalam pesan WhatsApp.</div></div><div class="mf"><button type="button" class="btn soft" onclick="tutupPilihLibur(null)">Batal</button><button type="button" class="btn success" id="mlp-ok" onclick="tutupPilihLibur(true)">Lanjutkan</button></div></div></div>
 <div class="mb" id="cf" style="z-index:150"><div class="modal" style="width:min(400px,100%)"><div class="mbody" style="text-align:center;padding:24px 20px 14px"><div id="cfi" style="font-size:42px;line-height:1"></div><h3 id="cft" style="margin:10px 0 6px"></h3><img id="cfg" alt="Pratinjau" style="display:none;max-width:160px;max-height:160px;margin:10px auto;padding:8px;background:#fff;border:1px solid #d6e4dc;border-radius:14px;object-fit:contain"><div id="cfm" class="mu" style="font-size:14px;white-space:pre-line"></div></div><div class="mf" style="justify-content:center"><button class="btn soft" id="cfn">Batal</button><button class="btn success" id="cfy">Ya</button></div></div></div>
-<div class="toast" id="ts"></div><div id="ld"><div class="spin"></div><div id="ldt">Memuat...</div></div><input type="file" id="fx" accept=".xlsx,.xls" class="hid" onchange="impor(this)">
-<input type="file" id="fotoFile" accept="image/*" class="hid" onchange="fotoDipilih(this)">
-<script src="/js/aksi-spinner.js"></script>
-<script src="/js/core-db.js?v=20261123a"></script>
-<script src="/js/util-umum.js?v=20261123a"></script>
-<script src="/js/tanggal-picker.js?v=20261123a"></script>
-<script src="/js/state-menu-dialog.js?v=20261123a"></script>
-<script src="/js/custom-select.js?v=20261123a"></script>
-<script src="/js/data-muat.js?v=20261123a"></script>
-<script src="/js/libur-impor.js?v=20261123a"></script>
-<script src="/js/sesi-login.js?v=20261123a"></script>
-<script src="/js/navigasi-modal.js?v=20261123a"></script>
-<script src="/js/notifikasi-profil.js?v=20261123a"></script>
-<script src="/js/view-profil.js?v=20261123a"></script>
-<script src="/js/dashboard.js?v=20261123a"></script>
-<script src="/js/siswa-kelola.js?v=20261123a"></script>
-<script src="/js/ttd.js?v=20261123a"></script>
-<script src="/js/guru-kelola.js?v=20261123a"></script>
-<script src="/js/absensi-manual.js?v=20261123a"></script>
-<script src="/js/absensi-multi-hari.js?v=20261123a"></script>
-<script src="/js/scan-usb.js?v=20261123a"></script>
-<script src="/js/scan-suara.js?v=20261123a"></script>
-<script src="/js/scan-kamera.js?v=20261123a"></script>
-<script src="/js/scan-antrean.js?v=20261123a"></script>
-<script src="/js/scan-proses.js?v=20261123a"></script>
-<script src="/js/kartu-render.js?v=20261123a"></script>
-<script src="/js/foto-siswa.js?v=20261123a"></script>
-<script src="/js/kartu-cetak-kalibrasi.js?v=20261123a"></script>
-<script src="/js/siswa-impor-ekspor.js?v=20261123a"></script>
-<script src="/js/konfigurasi-sekolah.js?v=20261123a"></script>
-<script src="/js/tabungan-rekap.js?v=20261123a"></script>
-<script src="/js/tahun-baru.js?v=20261123a"></script>
-<script src="/js/tabungan-halaman.js?v=20261123a"></script>
-<script src="/js/kelola-raport.js"></script>
-<script src="/js/laporan-ortu-kirim.js"></script>
-<script src="/js/jadwal-piket.js"></script>
-<script src="/js/kelola-siswa-alumni.js"></script>
-<script src="/js/pengaturan-sekolah.js"></script>
-<script src="/js/pesan-wa.js"></script>
-<script src="/js/jadwal-libur.js"></script>
-<script src="/js/rekap-absensi.js"></script>
-<script src="/js/pencarian-menu.js"></script>
-<script src="/js/error-id.js"></script>
-<script src="/js/rapor-pendukung.js"></script>
-<script src="/js/passkey-akun.js"></script>
-<script src="/js/auth-akun.js"></script>
-<script src="/js/menu-aksi-siswa.js"></script>
-<script src="/js/tab-tengah.js"></script>
-<script src="/js/hafalan.js"></script>
-<script src="/js/developer.js"></script>
-<script id="patch-v2-js" src="/js/patch-v2.js"></script>
-<script id="patch-pil-js" src="/js/patch-pil.js"></script>
+<div class="toast" id="ts"></div><div id="ld"><div class="spin"></div><div id="ldt">Memuat...</div></div><input type="file" id="fx" accept=".xlsx,.xls" class="hid" aria-label="Pilih file Excel" onchange="impor(this)">
+<input type="file" id="fotoFile" accept="image/*" class="hid" aria-label="Pilih foto" onchange="fotoDipilih(this)">
+<script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.108.1/dist/umd/supabase.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script defer src="/js/kartu.js?v=20261129a"></script>
+<script defer src="/js/rapor.js?v=20261129a"></script>
+<script defer src="/js/rapor-p.js?v=20261129a"></script>
+<script defer src="/js/rapor-m.js?v=20261129a"></script>
+<script defer src="/js/aksi-spinner.js?v=20261129a"></script>
+<script defer src="/js/core-db.js?v=20261129a"></script>
+<script defer src="/js/util-umum.js?v=20261129a"></script>
+<script defer src="/js/tanggal-picker.js?v=20261129a"></script>
+<script defer src="/js/state-menu-dialog.js?v=20261129a"></script>
+<script defer src="/js/custom-select.js?v=20261129a"></script>
+<script defer src="/js/data-muat.js?v=20261129a"></script>
+<script defer src="/js/libur-impor.js?v=20261129a"></script>
+<script defer src="/js/sesi-login.js?v=20261129a"></script>
+<script defer src="/js/navigasi-modal.js?v=20261129a"></script>
+<script defer src="/js/notifikasi-profil.js?v=20261129a"></script>
+<script defer src="/js/view-profil.js?v=20261129a"></script>
+<script defer src="/js/dashboard.js?v=20261129a"></script>
+<script defer src="/js/siswa-kelola.js?v=20261129a"></script>
+<script defer src="/js/ttd.js?v=20261129a"></script>
+<script defer src="/js/guru-kelola.js?v=20261129a"></script>
+<script defer src="/js/absensi-manual.js?v=20261129a"></script>
+<script defer src="/js/absensi-multi-hari.js?v=20261129a"></script>
+<script defer src="/js/scan-usb.js?v=20261129a"></script>
+<script defer src="/js/scan-suara.js?v=20261129a"></script>
+<script defer src="/js/scan-kamera.js?v=20261129a"></script>
+<script defer src="/js/scan-antrean.js?v=20261129a"></script>
+<script defer src="/js/scan-proses.js?v=20261129a"></script>
+<script defer src="/js/kartu-render.js?v=20261129a"></script>
+<script defer src="/js/foto-siswa.js?v=20261129a"></script>
+<script defer src="/js/kartu-cetak-kalibrasi.js?v=20261129a"></script>
+<script defer src="/js/siswa-impor-ekspor.js?v=20261129a"></script>
+<script defer src="/js/konfigurasi-sekolah.js?v=20261129a"></script>
+<script defer src="/js/tabungan-rekap.js?v=20261129a"></script>
+<script defer src="/js/tahun-baru.js?v=20261129a"></script>
+<script defer src="/js/tabungan-halaman.js?v=20261129a"></script>
+<script defer src="/js/kelola-raport.js?v=20261129a"></script>
+<script defer src="/js/laporan-ortu-kirim.js?v=20261129a"></script>
+<script defer src="/js/jadwal-piket.js?v=20261129a"></script>
+<script defer src="/js/kelola-siswa-alumni.js?v=20261129a"></script>
+<script defer src="/js/pengaturan-sekolah.js?v=20261129a"></script>
+<script defer src="/js/pesan-wa.js?v=20261129a"></script>
+<script defer src="/js/jadwal-libur.js?v=20261129a"></script>
+<script defer src="/js/rekap-absensi.js?v=20261129a"></script>
+<script defer src="/js/pencarian-menu.js?v=20261129a"></script>
+<script defer src="/js/error-id.js?v=20261129a"></script>
+<script defer src="/js/rapor-pendukung.js?v=20261129a"></script>
+<script defer src="/js/passkey-akun.js?v=20261129a"></script>
+<script defer src="/js/auth-akun.js?v=20261129a"></script>
+<script defer src="/js/menu-aksi-siswa.js?v=20261129a"></script>
+<script defer src="/js/tab-tengah.js?v=20261129a"></script>
+<script defer src="/js/hafalan.js?v=20261129a"></script>
+<script defer src="/js/hafalan-excel.js?v=20261129a"></script>
+<script defer src="/js/tabungan-transaksi.js?v=20261129a"></script>
+<script defer src="/js/kelas-kelola.js?v=20261129a"></script>
+<script defer src="/js/developer.js?v=20261129a"></script>
+<script defer id="patch-v2-js" src="/js/patch-v2.js?v=20261129a"></script>
+<script defer id="patch-pil-js" src="/js/patch-pil.js?v=20261129a"></script>
 
 <link rel="stylesheet" href="/css/dev-ns-interval-mobile.css">
 </body></html>

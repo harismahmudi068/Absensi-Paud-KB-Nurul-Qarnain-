@@ -3,17 +3,41 @@
 const LB={Hadir:'H',Terlambat:'T',Izin:'I',Sakit:'S',Alpa:'A',Libur:'L',Belum:'-'};
 function matriks(b,k){const sem=k==='*',ds=hariBulan(b,true),l=act().filter(s=>!k||sem||s.kelas===k);if(sem)l.sort(urutKN);return{ds,rows:l.map((s,i)=>{const r=ringkas(s,b,true);return[i+1,s.nama,s.nisn||'-',s.kelas].concat(ds.map(d=>LB[statusRekap(s,d)])).concat([r.c.Hadir,r.c.Terlambat,r.c.Izin,r.c.Sakit,r.c.Alpa,r.c.Libur,r.pct+'%'])}),head:['No','Nama','NISN','Kelas'].concat(ds.map(d=>String(+d.slice(8)))).concat(['Hadir','Terlambat','Izin','Sakit','Alpa','Libur','% Hadir'])}}
 let rkNQ='';
-function rekapBulanTabel(){const q=rkNQ.trim().toLowerCase(),l=act().filter(s=>rk&&(rk==='*'||s.kelas===rk)&&(!q||s.nama.toLowerCase().includes(q)||String(s.pan||'').toLowerCase().includes(q)||String(s.nisn||'').includes(q)||cocokWA(s.wa,q)));if(rk==='*')l.sort(urutKN);
- const rows=l.map((s,i)=>{const r=ringkas(s,bulan,true);return `<tr><td>${i+1}</td><td><b>${esc(s.nama)}</b></td><td>${esc(s.nisn||'-')}</td><td>${esc(s.kelas)}</td><td>${r.c.Hadir}</td><td>${r.c.Terlambat}</td><td>${r.c.Izin}</td><td>${r.c.Sakit}</td><td>${r.c.Alpa}</td><td>${r.c.Libur}</td><td><b>${r.pct}%</b></td></tr>`}).join('');
- return tab(['No','Nama','NISN','Kelas','Hadir','Terlambat','Izin','Sakit','Alpa','Libur','% Hadir'],rows,rk?(q?'Tidak ada anak yang cocok.':''):PKM)}
+function nomorWAReport(s){return nomorHtml(s.wa)}
+function rekapBulanTabel(){rkMuatStatus('laporan');const q=rkNQ.trim().toLowerCase(),l=act().filter(s=>rk&&(rk==='*'||s.kelas===rk)&&(!q||s.nama.toLowerCase().includes(q)||String(s.pan||'').toLowerCase().includes(q)||String(s.nisn||'').includes(q)||cocokWA(s.wa,q)));if(rk==='*')l.sort(urutKN);
+ const rows=l.map((s,i)=>{const r=ringkas(s,bulan,true),wa=s.wa?nomorWAReport(s):'<span class="badge Sakit">Tanpa nomor</span>',aksi='<button class="btn sm success" '+(s.wa?'':'disabled')+' onclick="kirimSatu('+s.id+')">Kirim Pesan</button> <button class="btn sm soft" onclick="lihatPesan('+s.id+')">Lihat Pesan</button>';return '<tr><td>'+(i+1)+'</td><td><b>'+esc(s.nama)+'</b><div class="mu">'+esc(s.pan||'')+'</div></td><td>'+esc(s.nisn||'-')+'</td><td>'+esc(s.kelas)+'</td><td>'+r.c.Hadir+'</td><td>'+r.c.Terlambat+'</td><td>'+r.c.Izin+'</td><td>'+r.c.Sakit+'</td><td>'+r.c.Alpa+'</td><td>'+r.c.Libur+'</td><td><b>'+r.pct+'%</b></td><td>'+wa+'</td><td>'+rkSel(s,'laporan','Laporan '+fmtB(bulan))+'</td><td>'+aksi+'</td></tr>'}).join('');
+ return tab(['No','Nama Anak','NISN','Kelas','Hadir','Terlambat','Izin','Sakit','Alpa','Libur','% Hadir','WhatsApp','Status Pesan','Aksi'],rows,rk?(q?'Tidak ada anak yang cocok.':''):PKM)}
 function cariRekapBulan(el){rkNQ=el.value;const t=$('#rkBulanTab');if(t)t.innerHTML=rekapBulanTabel()}
 V.rekap=()=>{const n=hariBulan(bulan,true).length;
  return `<div class="panel"><div class="ph">📚 Rekap Absensi <span class="mu">${n} hari dihitung</span></div><div class="pb"><div class="tb rekap-filter">${dt('month',bulan,"setBulan(this.value)")}<select class="select" onchange="rk=this.value;renderV()">${kopt2s(rk)}</select></div>
  <div class="tb"><input id="rkNama" class="input grow search-smooth" placeholder="Cari nama anak..." value="${esc(rkNQ)}" oninput="cariRekapBulan(this)"></div>
- <div class="tb"><button class="btn success sm dl" onclick="unduh('pdf',this)">⬇ Riwayat (PDF)</button><button class="btn sm dl pdf" onclick="unduh('xlsx',this)">⬇ Riwayat (XLSX)</button></div>
+ <div class="tb"><button class="btn success sm dl" onclick="unduh('pdf',this)">⬇ Riwayat (PDF)</button><button class="btn sm dl pdf" onclick="unduh('xlsx',this)">⬇ Riwayat (XLSX)</button><button class="btn success sm" onclick="kirimSemuaRekap()">📤 Kirim Semua</button><button class="btn soft sm" onclick="riwayatKirim()">📋 Riwayat Kirim</button></div>
  <div class="note">Tabel di bawah adalah rekap jumlah bulan yang dipilih. Jika sudah ada absensi yang tercatat pada tanggal setelah hari ini, rekap dan berkas unduhan akan otomatis diperpanjang sampai tanggal catatan terakhir tersebut. Berkas unduhan berisi riwayat harian seluruh anak (H hadir, T terlambat, I izin, S sakit, A alpa, L libur). Persentase menghitung hari libur sebagai hadir. Pencarian nama hanya menyaring tabel ini, tidak memengaruhi berkas unduhan.</div>
  <div id="rkBulanTab">${rekapBulanTabel()}</div></div></div>`};
-function setBulan(v){if(!/^\d{4}-\d{2}$/.test(v||''))return;bulan=v;renderV();guard(async()=>{await muatBulan(v);renderV()})}
+/* ---------- Kirim Semua: pilih siswa dulu (daftar kelas, sama polanya dengan Unduh Kartu PDF) ---------- */
+let rekapPilihDaftar=[],rekapPilihTerpilih=new Set();
+function rekapPilihHtml(){
+ const q=String($('#rpCari')?.value||'').toLowerCase().trim();
+ const rows=rekapPilihDaftar.filter(s=>!q||String(s.nama||'').toLowerCase().includes(q)||String(s.pan||'').toLowerCase().includes(q)||String(s.nisn||'').toLowerCase().includes(q));
+ return rows.map(s=>'<label style="display:flex;align-items:center;gap:10px;padding:9px 6px;border-bottom:1px solid var(--bd);font-size:14px'+(s.wa?'':';opacity:.6')+'"><input type="checkbox" '+(rekapPilihTerpilih.has(String(s.id))?'checked ':'')+(s.wa?'':'disabled ')+'onchange="rekapPilihToggle(\''+String(s.id)+'\',this.checked)" style="width:18px;height:18px;flex:0 0 18px"><span style="min-width:0;flex:1"><b>'+esc(s.nama)+'</b><small style="display:block;color:var(--mu)">'+esc(s.kelas||'')+(s.wa?'':' · Tanpa nomor WA')+'</small></span></label>').join('')||'<div class="note">Tidak ada siswa yang cocok.</div>';
+}
+function rekapPilihRender(){const box=$('#rpDaftar');if(box)box.innerHTML=rekapPilihHtml();const n=$('#rpJumlah');if(n)n.textContent=rekapPilihTerpilih.size+' dari '+rekapPilihDaftar.length+' siswa dipilih';const all=$('#rpSemua');if(all)all.textContent=rekapPilihTerpilih.size===rekapPilihDaftar.filter(s=>s.wa).length?'Kosongkan pilihan':'Pilih semua'}
+function rekapPilihToggle(id,on){on?rekapPilihTerpilih.add(String(id)):rekapPilihTerpilih.delete(String(id));rekapPilihRender()}
+function rekapPilihCari(){rekapPilihRender()}
+function rekapPilihSemua(){const bisa=rekapPilihDaftar.filter(s=>s.wa);if(rekapPilihTerpilih.size===bisa.length)rekapPilihTerpilih.clear();else bisa.forEach(s=>rekapPilihTerpilih.add(String(s.id)));rekapPilihRender()}
+function kirimSemuaRekap(){
+ if(!rk)return toast(PK,false);lo=rk;lb=bulan;loQ='';
+ rekapPilihDaftar=loList().slice();
+ if(!rekapPilihDaftar.length)return toast('Tidak ada siswa pada kelas yang dipilih',false);
+ rekapPilihTerpilih=new Set(rekapPilihDaftar.filter(s=>s.wa).map(s=>String(s.id)));
+ info('Pilih siswa yang akan dikirimi laporan','<div class="note">Kelas: <b>'+esc(rk==='*'?'Semua kelas':rk)+'</b>. Laporan bulan <b>'+esc(fmtB(bulan))+'</b>. Secara awal semua siswa yang punya nomor WA terpilih; hilangkan centang pada siswa yang tidak ingin dikirimi laporan.</div><div class="tb" style="margin:8px 0"><input id="rpCari" class="input" style="flex:1;min-width:0" placeholder="Cari nama siswa..." oninput="rekapPilihCari()"><button type="button" id="rpSemua" class="btn soft sm" onclick="rekapPilihSemua()">Kosongkan pilihan</button></div><div id="rpJumlah" class="mu" style="margin:4px 0 8px"></div><div id="rpDaftar" style="max-height:48vh;overflow:auto;border:1px solid var(--bd);border-radius:12px;padding:4px"></div>');
+ rekapPilihRender();
+ $('#ms').style.display='';$('#ms').textContent='Kirim siswa dipilih';$('#ms').className='btn success';
+ $('#ms').onclick=()=>{const ids=new Set(rekapPilihTerpilih);if(!ids.size){toast('Pilih minimal satu siswa',false);return}closeM();kirimTerpilihRekap(ids)};
+}
+async function kirimTerpilihRekap(ids){lo=rk;lb=bulan;loQ='';const l=loList().filter(s=>ids.has(String(s.id)));if(!l.length)return toast('Tidak ada anak',false);
+ if(await konfirmasi('Kirim laporan '+fmtB(lb)+' ke '+l.length+' orang tua sekarang?'+(l.length>1?'\n\nPesan dijadwalkan bertahap (jeda 15-30 detik per anak), perkiraan semua terkirim '+estJadwal(l.length)+'. Halaman boleh ditutup setelah proses penjadwalan selesai (beberapa detik).':''),{judul:'Kirim laporan',ikon:'📤',ya:'Kirim'}))kirimList(l)}
+function setBulan(v){if(!/^\d{4}-\d{2}$/.test(v||''))return;bulan=v;lb=v;renderV();guard(async()=>{await muatBulan(v);renderV()})}
 const HRS=['Min','Sen','Sel','Rab','Kam','Jum','Sab'],XC={H:['FFD9F7E8','FF14965C'],T:['FFFFF0C2','FF9A6A00'],I:['FFDCEFFF','FF1673BD'],S:['FFFFE0E4','FFD83D4D'],A:['FFEADFFF','FF6840C6'],L:['FFE5EDF4','FF526B84'],'-':['FFF3F4F3','FF9AA59E']};
 async function tulisXlsx(wb,nama){const buf=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));a.download=nama;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 async function xlsxRiwayat(M,nm){await muatLib('exceljs');
