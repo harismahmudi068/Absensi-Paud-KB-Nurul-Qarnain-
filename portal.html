@@ -784,7 +784,7 @@ async function pushPost(body){const r=await fetch('/api/portal',{method:'POST',h
 async function pushSub(){if(!pushDidukung())return null;const reg=await navigator.serviceWorker.getRegistration('/');return reg?await reg.pushManager.getSubscription():null}
 const PK_REG='pk_reg_'+(m?m[1]:'');
 const PK_REG_LOCK='pk_reg_lock_'+(m?m[1]:'');
-async function pushDaftar(sub,terima,paksa){if(!sub)throw new Error('Langganan notifikasi tidak ditemukan');const ep=sub.endpoint;if(!paksa&&localStorage.getItem(PK_REG)===ep)return;const sekarang=Date.now(),kunci=String(sekarang)+':'+Math.random().toString(36).slice(2);let lama='';try{lama=localStorage.getItem(PK_REG_LOCK)||''}catch(_){}if(lama){const t=Number(lama.split(':')[0]);if(Number.isFinite(t)&&sekarang-t<15000)return}try{localStorage.setItem(PK_REG_LOCK,kunci)}catch(_){}try{if(!paksa&&localStorage.getItem(PK_REG)===ep)return;await pushPost({aksi:'push_daftar',langganan:sub.toJSON(),agen:navigator.userAgent.slice(0,120),terima:terima||pkPilihan()});try{localStorage.setItem(PK_REG,ep)}catch(_){}}finally{try{if(localStorage.getItem(PK_REG_LOCK)===kunci)localStorage.removeItem(PK_REG_LOCK)}catch(_){}}}
+async function pushDaftar(sub,terima,paksa,konfirmasiAktif){if(!sub)throw new Error('Langganan notifikasi tidak ditemukan');const ep=sub.endpoint;if(!paksa&&localStorage.getItem(PK_REG)===ep)return;const sekarang=Date.now(),kunci=String(sekarang)+':'+Math.random().toString(36).slice(2);let lama='';try{lama=localStorage.getItem(PK_REG_LOCK)||''}catch(_){}if(lama){const t=Number(lama.split(':')[0]);if(Number.isFinite(t)&&sekarang-t<15000)return}try{localStorage.setItem(PK_REG_LOCK,kunci)}catch(_){}try{if(!paksa&&localStorage.getItem(PK_REG)===ep)return;await pushPost({aksi:'push_daftar',langganan:sub.toJSON(),agen:navigator.userAgent.slice(0,120),terima:terima||pkPilihan(),konfirmasi_aktif:konfirmasiAktif===true});try{localStorage.setItem(PK_REG,ep)}catch(_){}}finally{try{if(localStorage.getItem(PK_REG_LOCK)===kunci)localStorage.removeItem(PK_REG_LOCK)}catch(_){}}}
 const PK_PIL='pk_pil_'+(m?m[1]:'');
 const pkPilihan=()=>{let o={};try{o=JSON.parse(localStorage.getItem(PK_PIL)||'{}')||{}}catch(_){}return{piket:o.piket!==false,absensi:o.absensi!==false,tabungan:o.tabungan!==false,hafalan:o.hafalan!==false}};
 const PK_NAMA={piket:'Pengingat piket',absensi:'Absensi harian anak',tabungan:'Tabungan (nominal dan saldo akhir)',hafalan:'Hafalan siswa'};
@@ -826,7 +826,7 @@ async function pushAktifkan(){if(pushAktifkanJalan)return;pushAktifkanJalan=true
    const sama=k&&new Uint8Array(k).length===kunci.length&&new Uint8Array(k).every((v,i)=>v===kunci[i]);
    if(!sama){try{await sub.unsubscribe()}catch(_){}sub=null}}
   if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:kunci});
-  await pushDaftar(sub,pkPilihan(),true);
+  await pushDaftar(sub,pkPilihan(),true,true);
   localStorage.removeItem(PK_OFF);await pushRender(S.pd)
  }catch(e){await pushRender(S.pd,(e&&e.message)||'Gagal mengaktifkan notifikasi')}finally{pushAktifkanJalan=false}}
 async function pushPilih(){try{
