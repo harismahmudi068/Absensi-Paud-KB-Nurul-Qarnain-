@@ -44,7 +44,7 @@ function pesanLink(arr){const sk=ns();let isi;
   +'\n\n*Lewat tautan ini, Bapak/Ibu bisa:*\n• Melihat dan memperbaiki kartu siswa, foto, dan data ananda\n• Melihat absensi ananda\n• Melaporkan jika ananda izin atau sakit'
   +'\n\n⚠️ *Mohon tautan ini tidak dibagikan kepada orang lain.*'
   +'\n\n*Cara membuka dan memakainya:*'
-  +'\n\n1️⃣ *Buka tautan di Google Chrome.*\nSalin (copy) tautan di atas, lalu tempel (paste) di kolom alamat Google Chrome dan tekan Enter.'
+  +'\n\n1️⃣ *Buka tautan di Google Chrome.*\nTekan lama tautan di atas, lalu pilih Salin (copy). Kemudian buka Google Chrome, tempel (paste) tautan di kolom alamat, dan tekan Enter.'
   +'\n\n2️⃣ *Aktifkan notifikasi.*\nKetuk gambar lonceng 🔔 di pojok kanan atas halaman, lalu pilih *Izinkan*. Dengan begitu, Bapak/Ibu akan mendapat pemberitahuan saat ananda hadir.'
   +'\n\n3️⃣ *Pasang aplikasinya (disarankan).*\nPasang (install) aplikasi di layar utama HP agar lebih mudah dibuka tanpa perlu menyalin tautan lagi.'
   +'\n\nTerima kasih 🙏🏻\n\n_Wassalamualaikum warahmatullahi wabarakatuh_'}
