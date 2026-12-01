@@ -794,7 +794,6 @@ function pushBanner(st,daftar,galat){if(st==='aktif'||st==='nosupport')return ''
  let t,b;
  if(st==='mati'){t='Aktifkan agar tidak ketinggalan kabar anak di HP ini: '+esc(daftar)+'.';b='<button type="button" class="btn fx" onclick="pushAktifkan()">🔔 Aktifkan notifikasi</button>'}
  else if(st==='denied'){t='Izin notifikasi diblokir di browser, jadi kabar dari sekolah belum bisa masuk ke HP ini.';b=lihat}
- else if(st==='denied'){t='Izin notifikasi diblokir di browser. Buka pengaturan situs, izinkan notifikasi, lalu muat ulang halaman ini.';b=lihat}
  else{t='Di iPhone, notifikasi hanya bisa diaktifkan dari aplikasi di Layar Utama.';b=lihat}
  return '<div class="panel ct pk" role="alert"><div class="pb" style="padding-top:14px"><div class="pkt">🔔 Notifikasi belum aktif</div><div class="mu">'+t+'</div>'+b+(galat?'<div class="mu" style="color:#c0342b">'+esc(galat)+'</div>':'')+'</div></div>'}
 async function pushRender(d,galat){if(!d)return;
