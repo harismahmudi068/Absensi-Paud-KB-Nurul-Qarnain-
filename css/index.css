@@ -766,3 +766,9 @@ button.click-fx::after{display:none!important}
 @media(prefers-reduced-motion:reduce){
   button,.btn,#drw.show .modal{transition:none!important;animation:none!important}
 }
+
+/* Kartu siswa: stabilkan repaint dan tinggi elemen saat daftar digulir */
+#kartuCards .card{contain:layout}
+#kartuCards .kst{min-height:44px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
+#kartuCards .kwrap .kimg{transition:none!important;backface-visibility:hidden}
+#kartuCards .kwrap .kspin{pointer-events:none}
