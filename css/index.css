@@ -772,3 +772,22 @@ button.click-fx::after{display:none!important}
 #kartuCards .kst{min-height:44px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center}
 #kartuCards .kwrap .kimg{transition:none!important;backface-visibility:hidden}
 #kartuCards .kwrap .kspin{pointer-events:none}
+
+/* Status pemuatan kartu menjadi overlay agar tidak mengubah tinggi daftar */
+#kartuStatus{
+  position:fixed;
+  left:50%;
+  bottom:calc(84px + env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  z-index:1200;
+  width:max-content;
+  max-width:calc(100vw - 28px);
+  box-sizing:border-box;
+  margin:0;
+  padding:10px 14px;
+  border:1px solid rgba(21,148,71,.18);
+  border-radius:12px;
+  box-shadow:0 8px 24px rgba(0,0,0,.14);
+  text-align:center;
+  pointer-events:none;
+}
