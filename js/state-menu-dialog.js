@@ -14,7 +14,7 @@ const jgBeda=ids=>jgEl(ids).some(e=>String(e.value||'').trim()!==String(e.defaul
 const jgReset=ids=>jgEl(ids).forEach(e=>{e.value=e.defaultValue});
 const jgDiModal=ids=>jgEl(ids).some(e=>e.closest&&e.closest('#md'));
 const jgSnap=r=>Array.prototype.map.call(r.querySelectorAll('input,select,textarea'),e=>(/csel-search|cpick-search/.test(e.className)||e.type==='button')?'':(e.type==='checkbox'||e.type==='radio')?(e.checked?'1':'0'):String(e.value)).join('\u0001');
-function absKotor(){if(view!=='absensi'||mMulti||!draft)return false;const b=A(attDate)||{};for(const id in draft){const d=draft[id],o=b[id];if(!o||o.st!==d.st||o.cara!==d.cara||(o.cat||'')!==(d.cat||''))return true}for(const id in b)if(!draft[id])return true;return false}
+function absKotor(){if(view!=='absensi'||mMulti||!draft)return false;const b=A(attDate)||{};for(const id in draft){const d=draft[id],o=b[id];if(!o||o.st!==d.st||o.cara!==d.cara||(o.cat||'')!==(d.cat||'')||Number(d.hariAktif)>0)return true}for(const id in b)if(!draft[id])return true;return false}
 const JG_TETAP=[
  {id:'absensi',scope:'halaman',ket:'Absensi harian',kotor:()=>absKotor(),simpan:()=>saveAtt(),abaikan:()=>{draft=null}},
  {id:'multi',scope:'halaman',ket:'Absensi multi hari',kotor:()=>view==='absensi'&&mMulti&&(mSel.size>0||(mCat||'').trim()!==''||mStatus!=='Hadir'||mA!==mB||mLewat!==true||mTimpa!==false),simpan:()=>mhTerapkan(),abaikan:()=>{mSel.clear();mStatus='Hadir';mCat='';mA=attDate||TODAY;mB=mA;mLewat=true;mTimpa=false}},
