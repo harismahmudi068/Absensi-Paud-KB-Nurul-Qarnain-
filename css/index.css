@@ -791,3 +791,43 @@ button.click-fx::after{display:none!important}
   text-align:center;
   pointer-events:none;
 }
+
+
+/* ===== Kartu siswa: cegah kartu depan/belakang melampaui kolom desktop ===== */
+#kartuCards,
+#kartuCards.cards {
+  width:100%;
+  max-width:100%;
+  min-width:0;
+  box-sizing:border-box;
+}
+#kartuCards.cards.dua {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+}
+#kartuCards.cards.dua > .card {
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+}
+#kartuCards .kpair {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  min-width:0;
+}
+#kartuCards .kpair > * {
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+}
+#kartuCards .card .btn {
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+@media (min-width:701px) {
+  #kartuCards.cards.dua > .card {
+    overflow:hidden;
+  }
+}
