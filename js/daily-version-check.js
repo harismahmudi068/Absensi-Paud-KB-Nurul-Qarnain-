@@ -17,7 +17,7 @@
       String(d.getDate()).padStart(2, '0');
   }
 
-  function fingerprint(text) {
+  function hashText(text) {
     if (window.crypto && window.crypto.subtle && window.TextEncoder) {
       return window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
         .then(function (buf) {
@@ -26,13 +26,51 @@
           }).join('');
         });
     }
-    // Fallback untuk browser lama; cukup sebagai penanda perubahan konten.
     var h = 2166136261;
     for (var i = 0; i < text.length; i++) {
       h ^= text.charCodeAt(i);
       h = Math.imul(h, 16777619);
     }
     return Promise.resolve('fnv-' + (h >>> 0).toString(16));
+  }
+
+  function fingerprint(html, day) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    var urls = [];
+    Array.prototype.forEach.call(doc.querySelectorAll('script[src],link[rel="stylesheet"][href]'), function (el) {
+      var raw = el.getAttribute('src') || el.getAttribute('href');
+      if (!raw) return;
+      try {
+        var url = new URL(raw, location.origin);
+        if (url.origin === location.origin) urls.push(url.href);
+      } catch (_) {}
+    });
+    urls = Array.from(new Set(urls)).sort();
+
+    return Promise.all([hashText(html)].concat(urls.map(function (url) {
+      return fetch(url, {
+        method: 'HEAD',
+        cache: 'no-store',
+        credentials: 'same-origin',
+        headers: { 'Cache-Control': 'no-cache' }
+      }).then(function (response) {
+        if (!response.ok) throw new Error('Asset versi tidak dapat diperiksa');
+        var etag = response.headers.get('etag');
+        var modified = response.headers.get('last-modified');
+        var length = response.headers.get('content-length');
+        if (etag) return url + '|etag:' + etag;
+        if (modified || length) return url + '|meta:' + (modified || '') + ':' + (length || '');
+        return fetch(url, { cache: 'no-store', credentials: 'same-origin' })
+          .then(function (asset) {
+            if (!asset.ok) throw new Error('Asset versi tidak dapat dibaca');
+            return asset.text();
+          }).then(function (body) {
+            return hashText(body).then(function (hash) { return url + '|hash:' + hash; });
+          });
+      });
+    }))).then(function (parts) {
+      return hashText(parts.join('\\n'));
+    });
   }
 
   function pageBusy() {
@@ -98,7 +136,7 @@
       }).then(function (response) {
         if (!response.ok) throw new Error('Pemeriksaan versi gagal');
         return response.text();
-      }).then(fingerprint).then(function (hash) {
+      }).then(function (html) { return fingerprint(html, day); }).then(function (hash) {
         var oldHash = localStorage.getItem(KEY_HASH);
         localStorage.setItem(KEY_DAY, day);
         if (!oldHash) {
