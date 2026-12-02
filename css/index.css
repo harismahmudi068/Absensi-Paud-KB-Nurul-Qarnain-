@@ -838,3 +838,8 @@ button.click-fx::after{display:none!important}
 .kfb.foto-kosong svg{width:34px;height:34px;padding:6px}
 /* Frame foto kartu portrait baru (420x660): sesuaikan overlay dengan bingkai foto aktual. */
 .kfw.kportrait .kfb{left:24.05%;top:15.3%;width:51.9%;height:43.94%}
+
+
+/* Tombol tambah foto sedikit lebih kecil; perbaiki overlay kartu uji portrait. */
+.kfb.foto-kosong svg{width:30px;height:30px;padding:5px}
+.kfw-uji-portrait .kfb{left:20%;top:14%;width:60%;height:57%}
