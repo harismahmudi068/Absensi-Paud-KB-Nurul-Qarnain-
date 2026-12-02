@@ -831,3 +831,10 @@ button.click-fx::after{display:none!important}
     overflow:hidden;
   }
 }
+
+
+/* Kartu siswa: tombol tambah foto lebih ringkas dan tepat di tengah frame foto. */
+.kfb{display:grid;place-items:center}
+.kfb.foto-kosong svg{width:34px;height:34px;padding:6px}
+/* Frame foto kartu portrait baru (420x660): sesuaikan overlay dengan bingkai foto aktual. */
+.kfw.kportrait .kfb{left:24.05%;top:15.3%;width:51.9%;height:43.94%}
