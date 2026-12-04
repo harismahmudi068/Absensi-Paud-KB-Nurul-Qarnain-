@@ -28,7 +28,6 @@ async function scanAkhir(u,tunggu){
    if(_scanBatal)throw new Error('Dibatalkan.');
    if(netMati()){
     if(!tunggu)throw new Error('Koneksi internet terputus.');
-    if(!tunggu)batas=Date.now()+30000;
     scanTutupOverlay(true,'Internet terputus. '+aqJumlah()+' scan menunggu dikirim. Akan dilanjutkan otomatis begitu internet kembali. Jangan tutup aplikasi.');
     await new Promise(r=>setTimeout(r,500));continue}
    if(Date.now()>=batas)break;
