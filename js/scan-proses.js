@@ -17,7 +17,7 @@ function scanTutupOverlay(tampil,teks){
   const bt=e.querySelector('#scanTutupBatal');if(bt)bt.onclick=()=>{_scanBatal=true;bt.disabled=true;bt.textContent='Membatalkan...'}}
  const d=e.querySelector('#scanTutupDetail');if(d)d.textContent=teks||'Mohon jangan tutup halaman.';
 }
-/* menunggu antrean terkirim (maks 30 detik). Ringkasan TIDAK ditampilkan di sini lagi: stopScan menampilkannya sekali saat sesi benar-benar ditutup */
+/* menunggu antrean terkirim (maks 30 detik). Ringkasan TIDAK ditampilkan di sini: ditampilkan sekali oleh scanSelesaikan / usbStop saat sesi benar-benar ditutup */
 async function scanAkhir(u){
  _akhirTunggu=true;
  try{const batas=Date.now()+30000;
@@ -35,6 +35,20 @@ async function scanAkhir(u){
   return true;
  }catch(e){if(!_scanBatal)toast((e&&e.message?e.message:'Antrean belum berhasil diselesaikan')+' Data scan tetap tersimpan di HP.',false);return false}
  finally{_akhirTunggu=false}
+}
+/* dipakai mode kamera DAN mode USB scanner: tunggu antrean terkirim; bila gagal (offline/server bermasalah) tawarkan "kirim nanti";
+   lalu tampilkan ringkasan sekali. Hasil: array perubahan status sesi (untuk dibuang dari scanUbah) bila sesi boleh ditutup, atau null bila sesi tetap terbuka */
+async function scanSelesaikan(){
+ const u=scanUbah.slice();let ok=false;
+ if(!_scanBatal)ok=await scanAkhir(u);
+ if(!ok){
+  scanTutupOverlay(false);
+  const sisa=aqJumlah();let paksa=false;
+  if(!_scanBatal&&sisa>0){try{paksa=await konfirmasi(sisa+' scan belum terkirim ke server, tetapi aman tersimpan di HP dan akan dikirim otomatis saat koneksi pulih. Tutup sesi scan sekarang?',{judul:'Tutup tanpa menunggu?',ikon:'📲',ya:'Ya, kirim nanti'})}catch(e){}}
+  if(!paksa)return null;
+ }
+ const k=scanKoreksi;scanKoreksi=[];ringkasAkhir(u,k,aqJumlah());
+ return u;
 }
 /* penyegaran cache absensi hari ini, HANYA selama berada di scanner (awal sesi, tiap 2 menit, saat layar aktif lagi) */
 let _segB=false;
@@ -59,18 +73,9 @@ async function stopScan(m){
  try{s.pause(true)}catch(e){}
  const t0=Date.now();
  while(busy&&!_scanBatal&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,80));
- const u=scanUbah.slice();let ok=false;
- if(!_scanBatal)ok=await scanAkhir(u);
- if(!ok){
-  scanTutupOverlay(false);
-  /* belum terkirim semua (offline/server bermasalah): tawarkan menutup sesi, data aman di HP dan dikirim otomatis nanti */
-  const sisa=aqJumlah();let paksa=false;
-  if(!_scanBatal&&sisa>0){try{paksa=await konfirmasi(sisa+' scan belum terkirim ke server, tetapi aman tersimpan di HP dan akan dikirim otomatis saat koneksi pulih. Tutup sesi scan sekarang?',{judul:'Tutup tanpa menunggu?',ikon:'📲',ya:'Ya, kirim nanti'})}catch(e){}}
-  if(!paksa){try{s.resume()}catch(e){}_scanMenutup=false;toast('Sesi scan tetap terbuka. Tekan Selesai scan untuk mencoba lagi.',false);return false}
- }
- const k=scanKoreksi;scanKoreksi=[];
+ const u=await scanSelesaikan();
+ if(!u){try{s.resume()}catch(e){}_scanMenutup=false;scanTutupOverlay(false);toast('Sesi scan tetap terbuka. Tekan Selesai scan untuk mencoba lagi.',false);return false}
  scanner=null;try{await s.stop();s.clear()}catch(e){}
- ringkasAkhir(u,k,aqJumlah());
  scanUbah.splice(0,u.length);resetRw();_scanMenutup=false;scanTutupOverlay(false);return true;
 }
 let tanyaKam=false;
@@ -78,7 +83,8 @@ async function toggleScan(){unlockAC();if(!scanner)suaraPanas();if(!scanner)retu
  let ya=false;try{ya=await konfirmasi('Apakah proses scan sudah selesai?',{judul:'Selesai scan?',ikon:'✅',ya:'Ya, selesai'})}finally{if(n)n.textContent='Batal';tanyaKam=false}
  if(ya&&scanner)await stopScan()}
 function balikKamera(){cam=cam==='belakang'?'depan':'belakang';const l=$('#camlbl');if(l)l.textContent=cam;if(scanner){ovMuat();mulaiScan()}}
-async function onScan(mentah,dariAntrean=false){if(_scanMenutup&&!dariAntrean)return;if(scanPrep&&scanPrep.aktif)return;const cr=cariKode(mentah),kode=cr.s?String(cr.s.kode_scan||'').toUpperCase():cr.k||String(mentah||'').slice(0,40);const now=Date.now();if(busy||(kode===lastKode&&now-lastAt<(usbOn?1500:4000))){if(usbOn&&!busy)usbInfo('Kartu yang sama baru saja dipindai.');return}busy=true;lastKode=kode;lastAt=now;
+/* dariAntrean hanya true bila dipanggil USB scanner. Kamera memanggil onScan(teks, hasilDekode) sehingga parameter kedua berisi objek: harus dicek === true agar scan kamera ikut ditolak saat sesi sedang ditutup */
+async function onScan(mentah,dariAntrean=false){if(_scanMenutup&&dariAntrean!==true)return;if(scanPrep&&scanPrep.aktif)return;const cr=cariKode(mentah),kode=cr.s?String(cr.s.kode_scan||'').toUpperCase():cr.k||String(mentah||'').slice(0,40);const now=Date.now();if(busy||(kode===lastKode&&now-lastAt<(usbOn?1500:4000))){if(usbOn&&!busy)usbInfo('Kartu yang sama baru saja dipindai.');return}busy=true;lastKode=kode;lastAt=now;
  try{{const h=hariIni();if(h!==TODAY){TODAY=h;liburPrompted={};okL={};try{await muatRange(TODAY,TODAY)}catch(e){peringatan('Absensi hari baru gagal dimuat',e)}}}
   const s=cr.s&&cr.s.aktif?cr.s:null;if(cr.uji)return hasil('Kartu uji terbaca, tidak dicatat sebagai absensi.',true);
   if(cr.lama)return hasil('Kartu lama sudah tidak berlaku. Gunakan kartu baru.',false);
