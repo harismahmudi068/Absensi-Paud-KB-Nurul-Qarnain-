@@ -1,6 +1,6 @@
 /* ---------- scan ---------- */
 /* ---------- scanner keyboard (USB / Bluetooth HID) ---------- */
-let usbOn=false,usbQ=[],usbRun=false,_usbTutup=false,usbT=null,usbRT=null,usbPh='idle',usbUjiNama='',usbUjiOto=false,usbOtoNext=false,scanMode='kamera',usbRes=null,usbResT=null;
+let usbOn=false,usbQ=[],usbRun=false,_usbTutup=false,_usbInputKunci=false,usbT=null,usbRT=null,usbPh='idle',usbUjiNama='',usbUjiOto=false,usbOtoNext=false,scanMode='kamera',usbRes=null,usbResT=null;
 const USB_RE=/^[A-Z0-9]{8}$/i;
 const IC_CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',IC_BC='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="5" width="2" height="14"/><rect x="7" y="5" width="1" height="14"/><rect x="10" y="5" width="3" height="14"/><rect x="15" y="5" width="1" height="14"/><rect x="18" y="5" width="3" height="14"/></svg>';
 const segHTML=()=>`<div class="seg2" role="tablist"><button type="button" role="tab" class="${scanMode==='kamera'?'on':''}" onclick="setScanMode('kamera')">${IC_CAM}<span>Kamera</span></button><button type="button" role="tab" class="${scanMode==='scanner'?'on':''}" onclick="setScanMode('scanner')">${IC_BC}<span>Scanner</span></button></div>`;
@@ -48,7 +48,9 @@ async function usbUjiScan(mentah){
  }catch(e){usbRes={ok:false,t:'Uji gagal',m:String((e&&e.message)||e),tetap:1};usbLayRender()}}
 /* Selesai scan USB memakai alur yang sama dengan kamera (scanSelesaikan): sesi hanya ditutup bila semua scan sudah tersimpan di server; bila internet putus, menunggu sampai kembali atau Batal. */
 async function usbFlushPending(){
- clearTimeout(usbT);
+ /* Beri waktu singkat untuk karakter terakhir yang sedang dikirim perangkat HID. */
+ await new Promise(r=>setTimeout(r,180));
+ _usbInputKunci=true;clearTimeout(usbT);
  const i=$('#usbIn'),v=i?String(i.value||'').trim():'';
  if(i)i.value='';
  if(v)await usbKirim(v);
@@ -62,7 +64,7 @@ async function usbStop(jangan,fase){
   await usbFlushPending();
   while((usbRun||busy)&&!_scanBatal)await new Promise(r=>setTimeout(r,80));
   const u=await scanSelesaikan();
-  if(!u){usbOn=true;usbPh='scan';_usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);renderV();usbFokus();return false}
+  if(!u){usbOn=true;usbPh='scan';_usbTutup=false;_usbInputKunci=false;_scanMenutup=false;scanTutupOverlay(false);renderV();usbFokus();return false}
   clearTimeout(usbT);clearTimeout(usbRT);clearTimeout(usbResT);usbRes=null;usbQ=[];usbPh='selesai';scanUbah.splice(0,u.length);
   _usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);if(!jangan)renderV();return true;
  }
@@ -71,8 +73,8 @@ async function usbStop(jangan,fase){
  if(aktif){const u=scanUbah.slice();_scanBatal=false;try{if(!await scanAkhir(u,false))toast(_scanAlasan+' Data scan tetap tersimpan di HP dan akan dikirim otomatis.',false)}finally{scanTutupOverlay(false)}const k=scanKoreksi;scanKoreksi=[];scanUbah=[];ringkasAkhir(u,k,aqJumlah())}
  if(!jangan)renderV();return true;
 }
-function usbKd(e){if(_usbTutup||e.key!=='Enter')return;e.preventDefault();clearTimeout(usbT);const v=e.target.value;e.target.value='';usbKirim(v)}
-function usbMasuk(el){if(_usbTutup)return;clearTimeout(usbT);const v=el.value.trim();if(!v)return;const jeda=(USB_RE.test(v)||Kartu.kartuLama(v))?120:240;usbT=setTimeout(()=>{if(_usbTutup)return;const kode=el.value.trim();if(kode){el.value='';usbKirim(kode)}},jeda)}
+function usbKd(e){if(_usbInputKunci||e.key!=='Enter')return;e.preventDefault();clearTimeout(usbT);const v=e.target.value;e.target.value='';usbKirim(v)}
+function usbMasuk(el){if(_usbInputKunci)return;clearTimeout(usbT);const v=el.value.trim();if(!v)return;const jeda=(USB_RE.test(v)||Kartu.kartuLama(v))?120:240;usbT=setTimeout(()=>{if(_usbInputKunci)return;const kode=el.value.trim();if(kode){el.value='';usbKirim(kode)}},jeda)}
 function usbBlur(){setTimeout(()=>{const a=document.activeElement;if(usbOn&&view==='scan'&&(!a||a===document.body))usbFokus()},200)}
 function usbGlobal(e){if(!usbOn||view!=='scan'||e.ctrlKey||e.altKey||e.metaKey||!e.key||e.key.length!==1)return;
  const a=document.activeElement,t=a&&a.tagName;if(a&&a.id==='usbIn')return;
