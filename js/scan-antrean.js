@@ -19,29 +19,29 @@ function aqInfo(){const e=$('#aqInfo');if(!e)return;const t=aqTeks();e.style.dis
 setInterval(aqInfo,2000);
 function aqTambah(row,sw,ex){const a=aqBaca();if(a.some(x=>x.sek===SEK&&x.row.siswa_id===row.siswa_id&&x.row.tanggal===row.tanggal)){aqInfo();return}a.push(Object.assign({sek:SEK,row,pan:sw.pan||sw.nama,nama:sw.nama||'',n:0},ex||{}));aqTulis(a);aqInfo()}
 const AQ_N=50;
-let _aUlang=false,_mut=0,_akhirTunggu=false,scanKoreksi=[];
+/* _aGalat/_aTunda: jeda bertahap (2, 4, 8... maks 30 detik) setelah galat server sementara, supaya server tidak dihujani permintaan */
+let _aUlang=false,_mut=0,_akhirTunggu=false,scanKoreksi=[],_aGalat=0,_aTunda=0;
+/* Antrean hanya dikeluarkan jika server memberi hasil definitif. Galat sementara atau hasil tak dikenal tetap disimpan. */
+const aqNaik=b=>{const t=Date.now();if(!b.t||t-b.t>8000){b.n=(b.n||0)+1;b.t=t}};
 const aqKirimSegera=()=>{if(_aBusy){_aUlang=true;return}aqKirim()};
 /* hasil dari server untuk satu scan yang tadi sudah diucapkan "hadir/terlambat" di HP */
 function aqHasil(b,r){try{
  if(!r)return;
- const tgl=b.row.tanggal,sid=b.row.siswa_id,st=b.st||cap(b.row.status),jm=b.jm||jamJkt(b.row.jam_datang),pan=b.pan||'',nama=b.nama||'',lo=(S.absen[tgl]||{})[sid];
- if(r.hasil==='dicatat'){
+ const tgl=b.row.tanggal,sid=b.row.siswa_id,st=b.st||cap(b.row.status),jm=b.jm||jamJkt(b.row.jam_datang),pan=b.pan||'',nama=b.nama||'',lo=(S.absen[tgl]||{})[sid],h=String(r.hasil||'').toLowerCase();
+ if(h==='dicatat'){
   if(r.status_lama&&cap(r.status_lama)!==(b.lama||''))scanKoreksi.push({j:'ubah',pan,nama,dari:cap(r.status_lama),ke:st,jam:jm})}
- else if(r.hasil==='sudah_tercatat'){
+ else if(h==='sudah_tercatat'){
   if(r.jam_datang&&Date.parse(r.jam_datang)===Date.parse(b.row.jam_datang))return;/* ini catatan kita sendiri (kirim ulang) */
   const sj=r.jam_datang?jamJkt(r.jam_datang):'-';
   scanKoreksi.push({j:'sudah',pan,nama,lokal:st+' '+jm,server:cap(r.status)+' '+sj});
   if(lo)S.absen[tgl][sid]=Object.assign({},lo,{st:cap(r.status),jam:r.jam_datang?sj:lo.jam,iso:r.jam_datang||lo.iso})}
  else{
-  scanKoreksi.push({j:'gagal',pan,nama,alasan:r.hasil==='nonaktif'?'Anak berstatus nonaktif, absensi tidak tersimpan.':'Anak tidak ditemukan di sekolah ini, absensi tidak tersimpan.'});
+  scanKoreksi.push({j:'gagal',pan,nama,alasan:h==='nonaktif'?'Anak berstatus nonaktif, absensi tidak tersimpan.':'Anak tidak ditemukan di sekolah ini, absensi tidak tersimpan.'});
   if(lo&&lo.iso===b.row.jam_datang)delete S.absen[tgl][sid]}
 }catch(e){}}
-function aqGagal(b){try{const tgl=b.row.tanggal,sid=b.row.siswa_id,lo=(S.absen[tgl]||{})[sid];
- scanKoreksi.push({j:'gagal',pan:b.pan||'',nama:b.nama||'',alasan:'Gagal dikirim ke server berulang kali, absensi tidak tersimpan. Catat ulang secara manual.'});
- if(lo&&lo.iso===b.row.jam_datang)delete S.absen[tgl][sid]}catch(e){}}
 async function aqKirim(){
- if(_aBusy||!me||!SEK||netMati())return;const q=aqBaca().filter(b=>b&&b.row);if(!q.length){aqTulis([]);return}
- _aBusy=true;const kunci=b=>b.sek+'|'+b.row.siswa_id+'|'+b.row.tanggal,selesai=new Set();let ok=0,buang=0;
+ if(_aBusy||!me||!SEK||netMati()||Date.now()<_aTunda)return;const q=aqBaca().filter(b=>b&&b.row);if(!q.length){aqTulis([]);return}
+ _aBusy=true;const kunci=b=>b.sek+'|'+b.row.siswa_id+'|'+b.row.tanggal,selesai=new Set();let ok=0,buang=0,sem=false;
  try{
   const grup={};q.filter(b=>b.sek===SEK).forEach(b=>{(grup[b.row.tanggal]=grup[b.row.tanggal]||[]).push(b)});
   luar:for(const tgl of Object.keys(grup)){const arr=grup[tgl];
@@ -51,23 +51,28 @@ async function aqKirim(){
         Bila ditolak karena data bermasalah, ulangi satu per satu untuk mencari yang bermasalah */
      const kirim=arr=>dbqT(db.rpc('scan_absen',{p_baris:arr.map(b=>({siswa_id:b.row.siswa_id,tanggal:b.row.tanggal,status:b.row.status,jam_datang:b.row.jam_datang}))}),10000),masalah=new Set();
      const olah=(arr,res)=>{const m={};(Array.isArray(res)?res:[]).forEach(r=>{if(r)m[String(r.siswa_id)]=r});const belum=[];
-      arr.forEach(b=>{const r=m[String(b.row.siswa_id)];if(r&&(r.hasil==='dicatat'||r.hasil==='sudah_tercatat')){aqHasil(b,r);selesai.add(kunci(b));ok++}else{if(r&&!b._gagalTercatat){aqHasil(b,r);b._gagalTercatat=true}belum.push(b)}});return belum};
-     try{const belum=olah(part,await kirim(part));for(const b of belum){try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));b.n=(b.n||0)+1}}}
-     catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;for(const b of part){if(selesai.has(kunci(b)))continue;try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));b.n=(b.n||0)+1}}}
-     part.forEach(b=>{if(!selesai.has(kunci(b)))masalah.add(kunci(b))})
+      arr.forEach(b=>{const r=m[String(b.row.siswa_id)],hasil=r&&String(r.hasil||'').toLowerCase();
+       if(r&&(hasil==='dicatat'||hasil==='sudah_tercatat')){aqHasil(b,r);selesai.add(kunci(b));ok++}
+       else if(r&&['nonaktif','tidak_ditemukan','siswa_tidak_ditemukan'].includes(hasil)){aqHasil(b,r);selesai.add(kunci(b));buang++}
+       else{sem=true;if(r&&!b._gagalTercatat){scanKoreksi.push({j:'gagal',pan:b.pan||'',nama:b.nama||'',alasan:'Server memberi hasil yang belum dikenali ('+String(r.hasil||'kosong')+'). Data tetap disimpan di HP dan akan dicoba kembali.'});b._gagalTercatat=true}belum.push(b)}});return belum};
+     try{const belum=olah(part,await kirim(part));for(const b of belum){try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;sem=true;masalah.add(kunci(b));aqNaik(b)}}}
+     catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;for(const b of part){if(selesai.has(kunci(b)))continue;try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;sem=true;masalah.add(kunci(b));aqNaik(b)}}}
+     part.forEach(b=>{if(!selesai.has(kunci(b))){masalah.add(kunci(b));if(b._gagalTercatat)aqNaik(b)}})
     }catch(e){
      if(jaringanErr(e)){_netDown=true;break luar}
-     /* galat server/sesi sementara: scan tetap disimpan di HP dan dicoba lagi nanti, tidak dihitung gagal */
-     if(sementaraErr(e)){try{db.auth.getSession().catch(()=>{})}catch(x){}break luar}
-     part.forEach(b=>{b.n=(b.n||0)+1})}
+     /* galat server/sesi sementara: scan tetap disimpan di HP dan dicoba lagi nanti (dengan jeda bertahap), tidak dihitung gagal */
+     if(sementaraErr(e)){sem=true;try{db.auth.getSession().catch(()=>{})}catch(x){}break luar}
+     sem=true;part.forEach(b=>aqNaik(b));break luar}
    }
   }
  }finally{
+  /* Jangan membuang antrean berdasarkan jumlah percobaan; hanya hasil definitif yang boleh menyelesaikannya. */
+  if(sem){_aGalat++;_aTunda=Date.now()+Math.min(30000,2000*Math.pow(2,_aGalat-1))}else if(!_netDown)_aGalat=0;
   const sisa=q.filter(b=>!selesai.has(kunci(b)));
   const lain=aqBaca().filter(x=>x&&x.row&&!q.some(y=>y.sek===x.sek&&y.row.siswa_id===x.row.siswa_id&&y.row.tanggal===x.row.tanggal));
   aqTulis(sisa.concat(lain));_aBusy=false;_mut++;aqInfo();if(_aUlang){_aUlang=false;setTimeout(aqKirim,50)}}
  if(ok&&!scanner&&!usbOn&&!_akhirTunggu)toast(ok+' scan yang tersimpan di HP berhasil dikirim');
- if(buang)toast(buang+' scan gagal dikirim berulang kali dan tidak tersimpan. Lihat rinciannya di ringkasan scan.',false);
+ if(buang)toast(buang+' scan tidak bisa disimpan ke server karena anak nonaktif/tidak ditemukan. Lihat rinciannya di ringkasan scan.',false);
  if(scanKoreksi.length&&!scanner&&!usbOn&&!_akhirTunggu){const k=scanKoreksi;scanKoreksi=[];ringkasAkhir([],k,0)}}
 window.addEventListener('online',()=>{netTandai(false);aqKirim()});window.addEventListener('offline',()=>{_netDown=true});
 setInterval(aqKirim,15000);
