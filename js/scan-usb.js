@@ -46,7 +46,7 @@ async function usbUjiScan(mentah){
    if(!ucap('Gagal'))beep(false);getarGagal();return}
   usbUjiNama=s.pan||s.nama;usbOn=false;usbPh='siap';usbQ=[];usbRes=null;renderV();if(!ucap('pengujian berhasil'))beep(true);tanda(true)
  }catch(e){usbRes={ok:false,t:'Uji gagal',m:String((e&&e.message)||e),tetap:1};usbLayRender()}}
-/* Selesai scan USB memakai alur yang sama dengan kamera (scanSelesaikan): batas tunggu, tombol Batal, opsi "kirim nanti", ringkasan sekali. */
+/* Selesai scan USB memakai alur yang sama dengan kamera (scanSelesaikan): sesi hanya ditutup bila semua scan sudah tersimpan di server; bila internet putus, menunggu sampai kembali atau Batal. */
 async function usbStop(jangan,fase){
  if(fase==='selesai'&&usbPh==='scan'){
   if(_usbTutup)return false;_usbTutup=true;usbOn=false;_scanMenutup=true;_scanBatal=false;
@@ -54,13 +54,13 @@ async function usbStop(jangan,fase){
   const t0=Date.now();
   while((usbRun||busy)&&!_scanBatal&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,80));
   const u=await scanSelesaikan();
-  if(!u){usbOn=true;usbPh='scan';_usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);renderV();usbFokus();toast('Sesi scan tetap terbuka. Tekan Selesai scan untuk mencoba lagi.',false);return false}
+  if(!u){usbOn=true;usbPh='scan';_usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);renderV();usbFokus();return false}
   clearTimeout(usbT);clearTimeout(usbRT);clearTimeout(usbResT);usbRes=null;usbQ=[];usbPh='selesai';scanUbah.splice(0,u.length);
   _usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);if(!jangan)renderV();return true;
  }
  if(!usbOn&&usbPh==='idle'&&!fase)return true;const aktif=usbOn;usbOn=false;usbPh=fase||'idle';usbQ=[];clearTimeout(usbT);clearTimeout(usbRT);clearTimeout(usbResT);usbRes=null;
- /* berhenti di luar tombol Selesai (ganti mode/kelas, batal uji): antrean tetap ditunggu, overlay dipastikan hilang, ringkasan tampil sekali */
- if(aktif){const u=scanUbah.slice();_scanBatal=false;try{await scanAkhir(u)}finally{scanTutupOverlay(false)}const k=scanKoreksi;scanKoreksi=[];scanUbah=[];ringkasAkhir(u,k,aqJumlah())}
+ /* berhenti di luar tombol Selesai (ganti mode/kelas, batal uji): antrean ditunggu sebentar, overlay dipastikan hilang, ringkasan tampil sekali */
+ if(aktif){const u=scanUbah.slice();_scanBatal=false;try{if(!await scanAkhir(u,false))toast(_scanAlasan+' Data scan tetap tersimpan di HP dan akan dikirim otomatis.',false)}finally{scanTutupOverlay(false)}const k=scanKoreksi;scanKoreksi=[];scanUbah=[];ringkasAkhir(u,k,aqJumlah())}
  if(!jangan)renderV();return true;
 }
 function usbKd(e){if(e.key!=='Enter')return;e.preventDefault();clearTimeout(usbT);const v=e.target.value;e.target.value='';usbKirim(v)}

@@ -8,7 +8,7 @@ function ringkasAkhir(u,k,sisa){
  if(gl.length)h+='<div class="note" style="margin-top:12px;border-color:#d83d4d">'+gl.length+' scan tidak tersimpan di server.</div>'+tab(['Anak','Keterangan'],gl.map(z=>`<tr><td><b>${esc(z.pan)}</b><div class="mu">${esc(z.nama)}</div></td><td>${esc(z.alasan)}</td></tr>`).join(''));
  if(sisa)h+='<div class="note" style="margin-top:12px">'+sisa+' scan masih tersimpan di HP dan akan dikirim otomatis saat koneksi memungkinkan.</div>';
  info('Ringkasan sesi scan',h)}
-let _scanMenutup=false,_scanBatal=false;
+let _scanMenutup=false,_scanBatal=false,_scanAlasan='';
 function scanTutupOverlay(tampil,teks){
  let e=document.getElementById('scanTutupOverlay');
  if(!tampil){if(e)e.remove();return}
@@ -17,15 +17,21 @@ function scanTutupOverlay(tampil,teks){
   const bt=e.querySelector('#scanTutupBatal');if(bt)bt.onclick=()=>{_scanBatal=true;bt.disabled=true;bt.textContent='Membatalkan...'}}
  const d=e.querySelector('#scanTutupDetail');if(d)d.textContent=teks||'Mohon jangan tutup halaman.';
 }
-/* menunggu antrean terkirim (maks 30 detik). Ringkasan TIDAK ditampilkan di sini: ditampilkan sekali oleh scanSelesaikan / usbStop saat sesi benar-benar ditutup */
-async function scanAkhir(u){
- _akhirTunggu=true;
- try{const batas=Date.now()+30000;
+/* menunggu antrean terkirim. Tidak menampilkan toast/ringkasan: alasan gagal disimpan di _scanAlasan.
+   tunggu=true (tombol Selesai scan): bila internet terputus, TIDAK menyerah, terus menunggu sampai internet kembali atau pengguna menekan Batal (batas 30 detik hanya dihitung saat online). */
+async function scanAkhir(u,tunggu){
+ _akhirTunggu=true;_scanAlasan='';
+ try{let batas=Date.now()+30000;
   /* permintaan Selesai scan dari pengguna = percobaan baru: hapus jeda galat sebelumnya */
   if(typeof _aGalat!=='undefined'){_aGalat=0;_aTunda=0}
-  while(aqJumlah()>0&&Date.now()<batas){
+  while(aqJumlah()>0){
    if(_scanBatal)throw new Error('Dibatalkan.');
-   if(netMati())throw new Error('Koneksi internet terputus.');
+   if(netMati()){
+    if(!tunggu)throw new Error('Koneksi internet terputus.');
+    batas=Date.now()+30000;
+    scanTutupOverlay(true,'Internet terputus. '+aqJumlah()+' scan menunggu dikirim. Akan dilanjutkan otomatis begitu internet kembali. Jangan tutup aplikasi.');
+    await new Promise(r=>setTimeout(r,500));continue}
+   if(Date.now()>=batas)break;
    if(typeof _aGalat!=='undefined'&&_aGalat>=3)throw new Error('Server sedang bermasalah.');
    if(!_aBusy)await aqKirim();
    scanTutupOverlay(true,'Menyimpan '+aqJumlah()+' scan yang masih menunggu. Mohon tunggu.');
@@ -33,23 +39,24 @@ async function scanAkhir(u){
   }
   if(aqJumlah()>0)throw new Error('Sebagian scan belum mendapat konfirmasi dari server.');
   return true;
- }catch(e){if(!_scanBatal)toast((e&&e.message?e.message:'Antrean belum berhasil diselesaikan')+' Data scan tetap tersimpan di HP.',false);return false}
+ }catch(e){_scanAlasan=(e&&e.message)||'Antrean belum berhasil diselesaikan.';return false}
  finally{_akhirTunggu=false}
 }
-/* dipakai mode kamera DAN mode USB scanner: tunggu antrean terkirim; bila gagal (offline/server bermasalah) tawarkan "kirim nanti";
-   lalu tampilkan ringkasan sekali. Hasil: array perubahan status sesi (untuk dibuang dari scanUbah) bila sesi boleh ditutup, atau null bila sesi tetap terbuka */
+/* dipakai mode kamera DAN mode USB scanner. Sesi HANYA boleh ditutup bila SEMUA scan sudah tersimpan di server (tidak ada opsi "kirim nanti").
+   Hasil: array perubahan status sesi (untuk dibuang dari scanUbah) bila antrean kosong dan ringkasan sudah ditampilkan, atau null bila sesi tetap terbuka */
 async function scanSelesaikan(){
  const u=scanUbah.slice();let ok=false;
- if(!_scanBatal)ok=await scanAkhir(u);
+ if(!_scanBatal)ok=await scanAkhir(u,true);
  if(!ok){
   scanTutupOverlay(false);
-  const sisa=aqJumlah();let paksa=false;
-  if(!_scanBatal&&sisa>0){try{paksa=await konfirmasi(sisa+' scan belum terkirim ke server, tetapi aman tersimpan di HP dan akan dikirim otomatis saat koneksi pulih. Tutup sesi scan sekarang?',{judul:'Tutup tanpa menunggu?',ikon:'📲',ya:'Ya, kirim nanti'})}catch(e){}}
-  if(!paksa)return null;
+  toast(_scanBatal?'Dibatalkan. Sesi scan tetap terbuka dan antrean terus dikirim di belakang layar.':(_scanAlasan+' Sesi scan tetap terbuka sampai semua scan tersimpan di server. Tekan Selesai scan untuk mencoba lagi.'),false);
+  return null;
  }
  const k=scanKoreksi;scanKoreksi=[];ringkasAkhir(u,k,aqJumlah());
  return u;
 }
+/* peringatan bila halaman ditutup/dimuat ulang saat masih ada scan yang belum terkirim (tidak berlaku bila aplikasi digeser/ditutup paksa dari HP) */
+window.addEventListener('beforeunload',e=>{try{if(me&&SEK&&aqJumlah()>0){e.preventDefault();e.returnValue=''}}catch(x){}});
 /* penyegaran cache absensi hari ini, HANYA selama berada di scanner (awal sesi, tiap 2 menit, saat layar aktif lagi) */
 let _segB=false;
 async function scanSegarkan(){
@@ -74,7 +81,7 @@ async function stopScan(m){
  const t0=Date.now();
  while(busy&&!_scanBatal&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,80));
  const u=await scanSelesaikan();
- if(!u){try{s.resume()}catch(e){}_scanMenutup=false;scanTutupOverlay(false);toast('Sesi scan tetap terbuka. Tekan Selesai scan untuk mencoba lagi.',false);return false}
+ if(!u){try{s.resume()}catch(e){}_scanMenutup=false;scanTutupOverlay(false);return false}
  scanner=null;try{await s.stop();s.clear()}catch(e){}
  scanUbah.splice(0,u.length);resetRw();_scanMenutup=false;scanTutupOverlay(false);return true;
 }
