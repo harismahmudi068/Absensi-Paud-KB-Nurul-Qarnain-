@@ -51,8 +51,7 @@ async function usbStop(jangan,fase){
  if(fase==='selesai'&&usbPh==='scan'){
   if(_usbTutup)return false;_usbTutup=true;usbOn=false;_scanMenutup=true;_scanBatal=false;
   scanTutupOverlay(true,'Memproses kartu yang sudah masuk dari scanner, lalu menyelesaikan pengiriman ke server.');
-  const t0=Date.now();
-  while((usbRun||busy)&&!_scanBatal&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,80));
+  while((usbRun||busy)&&!_scanBatal)await new Promise(r=>setTimeout(r,80));
   const u=await scanSelesaikan();
   if(!u){usbOn=true;usbPh='scan';_usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);renderV();usbFokus();return false}
   clearTimeout(usbT);clearTimeout(usbRT);clearTimeout(usbResT);usbRes=null;usbQ=[];usbPh='selesai';scanUbah.splice(0,u.length);
