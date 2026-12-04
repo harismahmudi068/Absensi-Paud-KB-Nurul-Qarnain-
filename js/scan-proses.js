@@ -7,12 +7,28 @@ function ringkasAkhir(u,k,sisa){
  if(gl.length)h+='<div class="note" style="margin-top:12px;border-color:#d83d4d">'+gl.length+' scan tidak tersimpan di server.</div>'+tab(['Anak','Keterangan'],gl.map(z=>`<tr><td><b>${esc(z.pan)}</b><div class="mu">${esc(z.nama)}</div></td><td>${esc(z.alasan)}</td></tr>`).join(''));
  if(sisa)h+='<div class="note" style="margin-top:12px">'+sisa+' scan masih tersimpan di HP dan akan dikirim otomatis saat koneksi memungkinkan.</div>';
  info('Ringkasan sesi scan',h)}
-/* dipanggil saat sesi scan berakhir: pastikan semua terkirim (maks 4 detik), lalu tampilkan ringkasan */
-async function scanAkhir(u){_akhirTunggu=true;try{
- const t0=Date.now();
- while(aqJumlah()>0&&!netMati()&&Date.now()-t0<4000){aqKirimSegera();await new Promise(r=>setTimeout(r,300))}
- const k=scanKoreksi;scanKoreksi=[];ringkasAkhir(u,k,aqJumlah())}
- catch(e){}finally{_akhirTunggu=false}}
+let _scanMenutup=false;
+function scanTutupOverlay(tampil,teks){
+ let e=document.getElementById('scanTutupOverlay');
+ if(!tampil){if(e)e.remove();return}
+ if(!e){e=document.createElement('div');e.id='scanTutupOverlay';e.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.62);display:flex;align-items:center;justify-content:center;padding:20px';
+  e.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#172033);border-radius:16px;padding:24px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 40px #0004"><div class="spin" style="margin:0 auto 14px"></div><b>Menyelesaikan antrean scan...</b><div id="scanTutupDetail" class="mu" style="margin-top:8px">Mohon jangan tutup halaman.</div></div>';document.body.appendChild(e)}
+ const d=e.querySelector('#scanTutupDetail');if(d)d.textContent=teks||'Mohon jangan tutup halaman.';
+}
+async function scanAkhir(u){
+ _akhirTunggu=true;
+ try{const batas=Date.now()+30000;
+  while(aqJumlah()>0&&Date.now()<batas){
+   if(netMati())throw new Error('Koneksi internet terputus.');
+   if(!_aBusy)await aqKirim();
+   scanTutupOverlay(true,'Menyimpan '+aqJumlah()+' scan yang masih menunggu. Mohon tunggu.');
+   await new Promise(r=>setTimeout(r,250));
+  }
+  if(aqJumlah()>0)throw new Error('Sebagian scan belum mendapat konfirmasi dari server.');
+  const k=scanKoreksi;scanKoreksi=[];ringkasAkhir(u,k,0);return true;
+ }catch(e){const k=scanKoreksi;scanKoreksi=[];if(k.length)ringkasAkhir(u,k,aqJumlah());toast((e&&e.message?e.message:'Antrean belum berhasil diselesaikan')+' Sesi scan tetap terbuka dan data tetap tersimpan di HP. Tekan Selesai scan untuk mencoba lagi.',false);return false}
+ finally{_akhirTunggu=false}
+}
 /* penyegaran cache absensi hari ini, HANYA selama berada di scanner (awal sesi, tiap 2 menit, saat layar aktif lagi) */
 let _segB=false;
 async function scanSegarkan(){
@@ -27,14 +43,23 @@ async function scanSegarkan(){
 setInterval(scanSegarkan,120000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)scanSegarkan()});
 function ringkasUbah(u){info('Perubahan status pada sesi scan','<div class="note">'+u.length+' anak sebelumnya sudah punya status, dan statusnya kini diganti otomatis berdasarkan hasil scan.</div>'+tab(['Anak','Status semula','Sekarang','Jam'],u.map(x=>`<tr><td><b>${esc(x.pan)}</b><div class="mu">${esc(x.nama)}</div></td><td>${badge(x.dari)}</td><td>${badge(x.ke)}</td><td>${esc(x.jam)}</td></tr>`).join('')))}
-async function stopScan(m){if(!scanner)return;const s=scanner;scanner=null;const w0=$('#rw');if(m==='restart'&&w0)w0.style.minHeight=w0.offsetHeight+'px';try{await s.stop();s.clear()}catch(e){}if(m==='restart')return;resetRw();
- const u=scanUbah;scanUbah=[];if(m!=='keluar')scanAkhir(u)}
+async function stopScan(m){
+ if(!scanner)return true;const s=scanner,w0=$('#rw');
+ if(m==='restart'||m==='keluar'){scanner=null;if(m==='restart'&&w0)w0.style.minHeight=w0.offsetHeight+'px';try{await s.stop();s.clear()}catch(e){}if(m==='restart')return true;resetRw();return true}
+ if(_scanMenutup)return false;
+ _scanMenutup=true;scanTutupOverlay(true,'Memeriksa scan yang sedang diproses dan menyelesaikan pengiriman ke server.');
+ while(busy)await new Promise(r=>setTimeout(r,80));
+ const u=scanUbah.slice(),ok=await scanAkhir(u);
+ if(!ok){_scanMenutup=false;scanTutupOverlay(false);return false}
+ scanner=null;try{await s.stop();s.clear()}catch(e){}
+ scanUbah.splice(0,u.length);resetRw();_scanMenutup=false;scanTutupOverlay(false);return true;
+}
 let tanyaKam=false;
 async function toggleScan(){unlockAC();if(!scanner)suaraPanas();if(!scanner)return mulaiScan();if(tanyaKam)return;tanyaKam=true;const n=$('#cfn');if(n)n.textContent='Belum';
  let ya=false;try{ya=await konfirmasi('Apakah proses scan sudah selesai?',{judul:'Selesai scan?',ikon:'✅',ya:'Ya, selesai'})}finally{if(n)n.textContent='Batal';tanyaKam=false}
  if(ya&&scanner)await stopScan()}
 function balikKamera(){cam=cam==='belakang'?'depan':'belakang';const l=$('#camlbl');if(l)l.textContent=cam;if(scanner){ovMuat();mulaiScan()}}
-async function onScan(mentah){if(scanPrep&&scanPrep.aktif)return;const cr=cariKode(mentah),kode=cr.s?String(cr.s.kode_scan||'').toUpperCase():cr.k||String(mentah||'').slice(0,40);const now=Date.now();if(busy||(kode===lastKode&&now-lastAt<(usbOn?1500:4000))){if(usbOn&&!busy)usbInfo('Kartu yang sama baru saja dipindai.');return}busy=true;lastKode=kode;lastAt=now;
+async function onScan(mentah,dariAntrean=false){if(_scanMenutup&&!dariAntrean)return;if(scanPrep&&scanPrep.aktif)return;const cr=cariKode(mentah),kode=cr.s?String(cr.s.kode_scan||'').toUpperCase():cr.k||String(mentah||'').slice(0,40);const now=Date.now();if(busy||(kode===lastKode&&now-lastAt<(usbOn?1500:4000))){if(usbOn&&!busy)usbInfo('Kartu yang sama baru saja dipindai.');return}busy=true;lastKode=kode;lastAt=now;
  try{{const h=hariIni();if(h!==TODAY){TODAY=h;liburPrompted={};okL={};try{await muatRange(TODAY,TODAY)}catch(e){peringatan('Absensi hari baru gagal dimuat',e)}}}
   const s=cr.s&&cr.s.aktif?cr.s:null;if(cr.uji)return hasil('Kartu uji terbaca, tidak dicatat sebagai absensi.',true);
   if(cr.lama)return hasil('Kartu lama sudah tidak berlaku. Gunakan kartu baru.',false);

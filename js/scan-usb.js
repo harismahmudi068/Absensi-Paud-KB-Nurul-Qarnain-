@@ -1,6 +1,6 @@
 /* ---------- scan ---------- */
 /* ---------- scanner keyboard (USB / Bluetooth HID) ---------- */
-let usbOn=false,usbQ=[],usbRun=false,usbT=null,usbRT=null,usbPh='idle',usbUjiNama='',usbUjiOto=false,usbOtoNext=false,scanMode='kamera',usbRes=null,usbResT=null;
+let usbOn=false,usbQ=[],usbRun=false,_usbTutup=false,usbT=null,usbRT=null,usbPh='idle',usbUjiNama='',usbUjiOto=false,usbOtoNext=false,scanMode='kamera',usbRes=null,usbResT=null;
 const USB_RE=/^[A-Z0-9]{8}$/i;
 const IC_CAM='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-2h6l2 2h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',IC_BC='<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="5" width="2" height="14"/><rect x="7" y="5" width="1" height="14"/><rect x="10" y="5" width="3" height="14"/><rect x="15" y="5" width="1" height="14"/><rect x="18" y="5" width="3" height="14"/></svg>';
 const segHTML=()=>`<div class="seg2" role="tablist"><button type="button" role="tab" class="${scanMode==='kamera'?'on':''}" onclick="setScanMode('kamera')">${IC_CAM}<span>Kamera</span></button><button type="button" role="tab" class="${scanMode==='scanner'?'on':''}" onclick="setScanMode('scanner')">${IC_BC}<span>Scanner</span></button></div>`;
@@ -29,7 +29,7 @@ function usbBatal(){usbStop()}
 async function usbMulai(){liburPrompted={};unlockAC();suaraPanas();usbPh='prep';usbOn=false;usbQ=[];lastKode='';lastAt=0;clearTimeout(usbResT);usbRes=null;if(!await scanFotoPersiapkan())return;usbPh='scan';usbOn=true;renderV();scanPrepLepas();usbFokus();scanSegarkan()}
 async function usbTanyaSelesai(){if(usbPh!=='scan')return;const n=$('#cfn');if(n)n.textContent='Belum';
  let ya=false;try{ya=await konfirmasi('Apakah proses scan sudah selesai?',{judul:'Selesai scan?',ikon:'✅',ya:'Ya, selesai'})}finally{if(n)n.textContent='Batal'}
- if(ya)usbStop(false,'selesai');else usbFokus()}
+ if(ya)await usbStop(false,'selesai');else usbFokus()}
 function cariKode(mentah){const raw=String(mentah||'').trim();let k='';try{k=String(Kartu.kodeDariQR(raw)||'')}catch(e){}
  if(!k)return{s:null,k:'',lama:!!Kartu.kartuLama(raw)};
  if(k===KODE_UJI)return{s:null,k,uji:1};
@@ -46,7 +46,19 @@ async function usbUjiScan(mentah){
    if(!ucap('Gagal'))beep(false);getarGagal();return}
   usbUjiNama=s.pan||s.nama;usbOn=false;usbPh='siap';usbQ=[];usbRes=null;renderV();if(!ucap('pengujian berhasil'))beep(true);tanda(true)
  }catch(e){usbRes={ok:false,t:'Uji gagal',m:String((e&&e.message)||e),tetap:1};usbLayRender()}}
-function usbStop(jangan,fase){if(!usbOn&&usbPh==='idle'&&!fase)return;const aktif=usbOn;usbOn=false;usbPh=fase||'idle';usbQ=[];clearTimeout(usbT);clearTimeout(usbRT);clearTimeout(usbResT);usbRes=null;if(aktif){const u=scanUbah;scanUbah=[];scanAkhir(u)}if(!jangan)renderV()}
+async function usbStop(jangan,fase){
+ if(fase==='selesai'&&usbPh==='scan'){
+  if(_usbTutup)return false;_usbTutup=true;usbOn=false;_scanMenutup=true;
+  scanTutupOverlay(true,'Memproses kartu yang sudah masuk dari scanner, lalu menyelesaikan pengiriman ke server.');
+  while(usbRun)await new Promise(r=>setTimeout(r,80));while(busy)await new Promise(r=>setTimeout(r,80));
+  const u=scanUbah.slice(),ok=await scanAkhir(u);
+  if(!ok){usbOn=true;usbPh='scan';_usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);renderV();usbFokus();return false}
+  clearTimeout(usbT);clearTimeout(usbRT);clearTimeout(usbResT);usbRes=null;usbQ=[];usbPh='selesai';scanUbah.splice(0,u.length);
+  _usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);if(!jangan)renderV();return true;
+ }
+ if(!usbOn&&usbPh==='idle'&&!fase)return true;const aktif=usbOn;usbOn=false;usbPh=fase||'idle';usbQ=[];clearTimeout(usbT);clearTimeout(usbRT);clearTimeout(usbResT);usbRes=null;
+ if(aktif){const u=scanUbah;scanUbah=[];await scanAkhir(u)}if(!jangan)renderV();return true;
+}
 function usbKd(e){if(e.key!=='Enter')return;e.preventDefault();clearTimeout(usbT);const v=e.target.value;e.target.value='';usbKirim(v)}
 function usbMasuk(el){clearTimeout(usbT);usbT=setTimeout(()=>{const v=el.value.trim();if(USB_RE.test(v)||Kartu.kartuLama(v)){el.value='';usbKirim(v)}},120)}
 function usbBlur(){setTimeout(()=>{const a=document.activeElement;if(usbOn&&view==='scan'&&(!a||a===document.body))usbFokus()},200)}
@@ -57,10 +69,10 @@ function usbGlobal(e){if(!usbOn||view!=='scan'||e.ctrlKey||e.altKey||e.metaKey||
 document.addEventListener('keydown',usbGlobal,true);
 async function usbKirim(raw){raw=String(raw||'').trim();if(!raw||!usbOn||scanPrep&&scanPrep.aktif)return;
  usbQ.push(raw);const nt=$('#usbNote');if(nt)nt.textContent='Kode terakhir masuk: '+raw.slice(0,12)+' (jam '+jamJkt(new Date().toISOString())+')';if(usbRun)return;usbRun=true;
- try{while(usbQ.length&&usbOn){
+ try{while(usbQ.length&&(usbOn||_usbTutup)){
    const h=hariIni();
    if(h!==TODAY){TODAY=h;liburPrompted={};okL={};try{await muatRange(TODAY,TODAY)}catch(e){peringatan('Absensi hari baru gagal dimuat',e)}renderV();usbFokus()}
-   {const k=usbQ.shift();if(usbPh==='uji')await usbUjiScan(k);else await onScan(k)}}}
+   {const k=usbQ.shift();if(usbPh==='uji')await usbUjiScan(k);else await onScan(k,true)}}}
  catch(e){hasil('Gagal: '+((e&&e.message)||e),false)}
  finally{usbRun=false;usbFokus()}}
 const USB_HASIL_MS=5000;
