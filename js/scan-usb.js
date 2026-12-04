@@ -47,10 +47,19 @@ async function usbUjiScan(mentah){
   usbUjiNama=s.pan||s.nama;usbOn=false;usbPh='siap';usbQ=[];usbRes=null;renderV();if(!ucap('pengujian berhasil'))beep(true);tanda(true)
  }catch(e){usbRes={ok:false,t:'Uji gagal',m:String((e&&e.message)||e),tetap:1};usbLayRender()}}
 /* Selesai scan USB memakai alur yang sama dengan kamera (scanSelesaikan): sesi hanya ditutup bila semua scan sudah tersimpan di server; bila internet putus, menunggu sampai kembali atau Batal. */
+async function usbFlushPending(){
+ clearTimeout(usbT);
+ const i=$('#usbIn'),v=i?String(i.value||'').trim():'';
+ if(i)i.value='';
+ if(v)await usbKirim(v);
+ /* Tunggu seluruh karakter yang sudah diterima diproses sebelum antrean server ditutup. */
+ while(usbRun)await new Promise(r=>setTimeout(r,40));
+}
 async function usbStop(jangan,fase){
  if(fase==='selesai'&&usbPh==='scan'){
   if(_usbTutup)return false;_usbTutup=true;usbOn=false;_scanMenutup=true;_scanBatal=false;
   scanTutupOverlay(true,'Memproses kartu yang sudah masuk dari scanner, lalu menyelesaikan pengiriman ke server.');
+  await usbFlushPending();
   while((usbRun||busy)&&!_scanBatal)await new Promise(r=>setTimeout(r,80));
   const u=await scanSelesaikan();
   if(!u){usbOn=true;usbPh='scan';_usbTutup=false;_scanMenutup=false;scanTutupOverlay(false);renderV();usbFokus();return false}
@@ -62,15 +71,15 @@ async function usbStop(jangan,fase){
  if(aktif){const u=scanUbah.slice();_scanBatal=false;try{if(!await scanAkhir(u,false))toast(_scanAlasan+' Data scan tetap tersimpan di HP dan akan dikirim otomatis.',false)}finally{scanTutupOverlay(false)}const k=scanKoreksi;scanKoreksi=[];scanUbah=[];ringkasAkhir(u,k,aqJumlah())}
  if(!jangan)renderV();return true;
 }
-function usbKd(e){if(e.key!=='Enter')return;e.preventDefault();clearTimeout(usbT);const v=e.target.value;e.target.value='';usbKirim(v)}
-function usbMasuk(el){clearTimeout(usbT);usbT=setTimeout(()=>{const v=el.value.trim();if(USB_RE.test(v)||Kartu.kartuLama(v)){el.value='';usbKirim(v)}},120)}
+function usbKd(e){if(_usbTutup||e.key!=='Enter')return;e.preventDefault();clearTimeout(usbT);const v=e.target.value;e.target.value='';usbKirim(v)}
+function usbMasuk(el){if(_usbTutup)return;clearTimeout(usbT);const v=el.value.trim();if(!v)return;const jeda=(USB_RE.test(v)||Kartu.kartuLama(v))?120:240;usbT=setTimeout(()=>{if(_usbTutup)return;const kode=el.value.trim();if(kode){el.value='';usbKirim(kode)}},jeda)}
 function usbBlur(){setTimeout(()=>{const a=document.activeElement;if(usbOn&&view==='scan'&&(!a||a===document.body))usbFokus()},200)}
 function usbGlobal(e){if(!usbOn||view!=='scan'||e.ctrlKey||e.altKey||e.metaKey||!e.key||e.key.length!==1)return;
  const a=document.activeElement,t=a&&a.tagName;if(a&&a.id==='usbIn')return;
  if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT'||(a&&a.isContentEditable))return;
  if(usbModal())return;const i=$('#usbIn');if(i)i.focus({preventScroll:true})}
 document.addEventListener('keydown',usbGlobal,true);
-async function usbKirim(raw){raw=String(raw||'').trim();if(!raw||!usbOn||scanPrep&&scanPrep.aktif)return;
+async function usbKirim(raw){raw=String(raw||'').trim();if(!raw||(!usbOn&&!_usbTutup)||scanPrep&&scanPrep.aktif)return;
  usbQ.push(raw);const nt=$('#usbNote');if(nt)nt.textContent='Kode terakhir masuk: '+raw.slice(0,12)+' (jam '+jamJkt(new Date().toISOString())+')';if(usbRun)return;usbRun=true;
  try{while(usbQ.length&&(usbOn||_usbTutup)){
    const h=hariIni();
