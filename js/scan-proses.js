@@ -1,32 +1,39 @@
 /* ringkasan di akhir sesi scan: perubahan status + koreksi dari server, dalam satu jendela */
 function ringkasAkhir(u,k,sisa){
- const ub=u.concat(k.filter(z=>z.j==='ubah')),sd=k.filter(z=>z.j==='sudah'),gl=k.filter(z=>z.j==='gagal');
+ /* perubahan status dari server menggantikan catatan lokal yang sama (anak + jam) supaya tidak tampil dua kali */
+ const ku=k.filter(z=>z.j==='ubah'),kk=new Set(ku.map(z=>z.pan+'|'+z.jam)),ub=u.filter(z=>!kk.has(z.pan+'|'+z.jam)).concat(ku),sd=k.filter(z=>z.j==='sudah'),gl=k.filter(z=>z.j==='gagal');
  if(!ub.length&&!sd.length&&!gl.length&&!sisa)return;let h='';
  if(ub.length)h+='<div class="note">'+ub.length+' anak sebelumnya sudah punya status, dan statusnya kini diganti otomatis berdasarkan hasil scan.</div>'+tab(['Anak','Status semula','Sekarang','Jam'],ub.map(z=>`<tr><td><b>${esc(z.pan)}</b><div class="mu">${esc(z.nama)}</div></td><td>${badge(z.dari)}</td><td>${badge(z.ke)}</td><td>${esc(z.jam)}</td></tr>`).join(''));
  if(sd.length)h+='<div class="note" style="margin-top:12px">'+sd.length+' anak ternyata sudah tercatat dari perangkat lain (atau diubah guru) sebelum scan ini. Data di server dipertahankan, jadi absensi anak tetap benar.</div>'+tab(['Anak','Terdengar saat scan','Tercatat di server'],sd.map(z=>`<tr><td><b>${esc(z.pan)}</b><div class="mu">${esc(z.nama)}</div></td><td>${esc(z.lokal)}</td><td>${esc(z.server)}</td></tr>`).join(''));
  if(gl.length)h+='<div class="note" style="margin-top:12px;border-color:#d83d4d">'+gl.length+' scan tidak tersimpan di server.</div>'+tab(['Anak','Keterangan'],gl.map(z=>`<tr><td><b>${esc(z.pan)}</b><div class="mu">${esc(z.nama)}</div></td><td>${esc(z.alasan)}</td></tr>`).join(''));
  if(sisa)h+='<div class="note" style="margin-top:12px">'+sisa+' scan masih tersimpan di HP dan akan dikirim otomatis saat koneksi memungkinkan.</div>';
  info('Ringkasan sesi scan',h)}
-let _scanMenutup=false;
+let _scanMenutup=false,_scanBatal=false;
 function scanTutupOverlay(tampil,teks){
  let e=document.getElementById('scanTutupOverlay');
  if(!tampil){if(e)e.remove();return}
  if(!e){e=document.createElement('div');e.id='scanTutupOverlay';e.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(15,23,42,.62);display:flex;align-items:center;justify-content:center;padding:20px';
-  e.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#172033);border-radius:16px;padding:24px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 40px #0004"><div class="spin" style="margin:0 auto 14px"></div><b>Menyelesaikan antrean scan...</b><div id="scanTutupDetail" class="mu" style="margin-top:8px">Mohon jangan tutup halaman.</div></div>';document.body.appendChild(e)}
+  e.innerHTML='<div style="background:var(--card,#fff);color:var(--tx,#172033);border-radius:16px;padding:24px 22px;max-width:340px;width:100%;text-align:center;box-shadow:0 12px 40px #0004"><div class="spin" style="margin:0 auto 14px"></div><b>Menyelesaikan antrean scan...</b><div id="scanTutupDetail" class="mu" style="margin-top:8px">Mohon jangan tutup halaman.</div><button type="button" id="scanTutupBatal" style="margin-top:16px;padding:9px 20px;border-radius:10px;border:1px solid #94a3b8;background:transparent;color:inherit;font:inherit;font-weight:700;cursor:pointer">Batal</button></div>';document.body.appendChild(e);
+  const bt=e.querySelector('#scanTutupBatal');if(bt)bt.onclick=()=>{_scanBatal=true;bt.disabled=true;bt.textContent='Membatalkan...'}}
  const d=e.querySelector('#scanTutupDetail');if(d)d.textContent=teks||'Mohon jangan tutup halaman.';
 }
+/* menunggu antrean terkirim (maks 30 detik). Ringkasan TIDAK ditampilkan di sini lagi: stopScan menampilkannya sekali saat sesi benar-benar ditutup */
 async function scanAkhir(u){
  _akhirTunggu=true;
  try{const batas=Date.now()+30000;
+  /* permintaan Selesai scan dari pengguna = percobaan baru: hapus jeda galat sebelumnya */
+  if(typeof _aGalat!=='undefined'){_aGalat=0;_aTunda=0}
   while(aqJumlah()>0&&Date.now()<batas){
+   if(_scanBatal)throw new Error('Dibatalkan.');
    if(netMati())throw new Error('Koneksi internet terputus.');
+   if(typeof _aGalat!=='undefined'&&_aGalat>=3)throw new Error('Server sedang bermasalah.');
    if(!_aBusy)await aqKirim();
    scanTutupOverlay(true,'Menyimpan '+aqJumlah()+' scan yang masih menunggu. Mohon tunggu.');
    await new Promise(r=>setTimeout(r,250));
   }
   if(aqJumlah()>0)throw new Error('Sebagian scan belum mendapat konfirmasi dari server.');
-  const k=scanKoreksi;scanKoreksi=[];ringkasAkhir(u,k,0);return true;
- }catch(e){const k=scanKoreksi;scanKoreksi=[];if(k.length)ringkasAkhir(u,k,aqJumlah());toast((e&&e.message?e.message:'Antrean belum berhasil diselesaikan')+' Sesi scan tetap terbuka dan data tetap tersimpan di HP. Tekan Selesai scan untuk mencoba lagi.',false);return false}
+  return true;
+ }catch(e){if(!_scanBatal)toast((e&&e.message?e.message:'Antrean belum berhasil diselesaikan')+' Data scan tetap tersimpan di HP.',false);return false}
  finally{_akhirTunggu=false}
 }
 /* penyegaran cache absensi hari ini, HANYA selama berada di scanner (awal sesi, tiap 2 menit, saat layar aktif lagi) */
@@ -47,11 +54,23 @@ async function stopScan(m){
  if(!scanner)return true;const s=scanner,w0=$('#rw');
  if(m==='restart'||m==='keluar'){scanner=null;if(m==='restart'&&w0)w0.style.minHeight=w0.offsetHeight+'px';try{await s.stop();s.clear()}catch(e){}if(m==='restart')return true;resetRw();return true}
  if(_scanMenutup)return false;
- _scanMenutup=true;scanTutupOverlay(true,'Memeriksa scan yang sedang diproses dan menyelesaikan pengiriman ke server.');
- while(busy)await new Promise(r=>setTimeout(r,80));
- const u=scanUbah.slice(),ok=await scanAkhir(u);
- if(!ok){_scanMenutup=false;scanTutupOverlay(false);return false}
+ _scanMenutup=true;_scanBatal=false;scanTutupOverlay(true,'Memeriksa scan yang sedang diproses dan menyelesaikan pengiriman ke server.');
+ /* kamera dijeda dulu agar tidak ada scan baru selama antrean diselesaikan */
+ try{s.pause(true)}catch(e){}
+ const t0=Date.now();
+ while(busy&&!_scanBatal&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,80));
+ const u=scanUbah.slice();let ok=false;
+ if(!_scanBatal)ok=await scanAkhir(u);
+ if(!ok){
+  scanTutupOverlay(false);
+  /* belum terkirim semua (offline/server bermasalah): tawarkan menutup sesi, data aman di HP dan dikirim otomatis nanti */
+  const sisa=aqJumlah();let paksa=false;
+  if(!_scanBatal&&sisa>0){try{paksa=await konfirmasi(sisa+' scan belum terkirim ke server, tetapi aman tersimpan di HP dan akan dikirim otomatis saat koneksi pulih. Tutup sesi scan sekarang?',{judul:'Tutup tanpa menunggu?',ikon:'📲',ya:'Ya, kirim nanti'})}catch(e){}}
+  if(!paksa){try{s.resume()}catch(e){}_scanMenutup=false;toast('Sesi scan tetap terbuka. Tekan Selesai scan untuk mencoba lagi.',false);return false}
+ }
+ const k=scanKoreksi;scanKoreksi=[];
  scanner=null;try{await s.stop();s.clear()}catch(e){}
+ ringkasAkhir(u,k,aqJumlah());
  scanUbah.splice(0,u.length);resetRw();_scanMenutup=false;scanTutupOverlay(false);return true;
 }
 let tanyaKam=false;
