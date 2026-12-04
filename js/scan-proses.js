@@ -21,7 +21,7 @@ function scanTutupOverlay(tampil,teks){
    tunggu=true (tombol Selesai scan): bila internet terputus, TIDAK menyerah, terus menunggu sampai internet kembali atau pengguna menekan Batal (batas 30 detik hanya dihitung saat online). */
 async function scanAkhir(u,tunggu){
  _akhirTunggu=true;_scanAlasan='';
- try{let batas=Date.now()+30000;
+ try{let batas=tunggu?Infinity:Date.now()+30000;
   /* permintaan Selesai scan dari pengguna = percobaan baru: hapus jeda galat sebelumnya */
   if(typeof _aGalat!=='undefined'){_aGalat=0;_aTunda=0}
   while(aqJumlah()>0){
@@ -32,7 +32,7 @@ async function scanAkhir(u,tunggu){
     scanTutupOverlay(true,'Internet terputus. '+aqJumlah()+' scan menunggu dikirim. Akan dilanjutkan otomatis begitu internet kembali. Jangan tutup aplikasi.');
     await new Promise(r=>setTimeout(r,500));continue}
    if(Date.now()>=batas)break;
-   if(typeof _aGalat!=='undefined'&&_aGalat>=3)throw new Error('Server sedang bermasalah.');
+   if(!tunggu&&typeof _aGalat!=='undefined'&&_aGalat>=3)throw new Error('Server sedang bermasalah.');
    if(!_aBusy)await aqKirim();
    scanTutupOverlay(true,'Menyimpan '+aqJumlah()+' scan yang masih menunggu. Mohon tunggu.');
    await new Promise(r=>setTimeout(r,250));
@@ -78,8 +78,7 @@ async function stopScan(m){
  _scanMenutup=true;_scanBatal=false;scanTutupOverlay(true,'Memeriksa scan yang sedang diproses dan menyelesaikan pengiriman ke server.');
  /* kamera dijeda dulu agar tidak ada scan baru selama antrean diselesaikan */
  try{s.pause(true)}catch(e){}
- const t0=Date.now();
- while(busy&&!_scanBatal&&Date.now()-t0<15000)await new Promise(r=>setTimeout(r,80));
+ while(busy&&!_scanBatal)await new Promise(r=>setTimeout(r,80));
  const u=await scanSelesaikan();
  if(!u){try{s.resume()}catch(e){}_scanMenutup=false;scanTutupOverlay(false);return false}
  scanner=null;try{await s.stop();s.clear()}catch(e){}
