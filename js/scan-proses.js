@@ -99,11 +99,22 @@ async function onScan(mentah,dariAntrean=false){if(_scanMenutup&&dariAntrean!==t
   const iso=new Date().toISOString(),jm=jamJkt(iso),lim=(S.kelas.find(k=>k.nama===s.kelas)||{jam:'23:59'}).jam,st=jm>lim?'Terlambat':'Hadir';
   const baris={siswa_id:s.id,tanggal:TODAY,status:low(st),cara:'scan',catatan:null,jam_datang:iso,diubah:iso,diubah_oleh:me};
   /* cek ke cache absensi hari ini di HP (tanpa menunggu server) */
-  const lo=A(TODAY)[s.id],ada=lo?{st:lo.st,jam:lo.jam}:null;
-  if(ada&&(ada.st==='Hadir'||ada.st==='Terlambat')){scLast={s,duplikat:true};return hasil(`${s.pan} sudah tercatat ${ada.st.toLowerCase()} jam ${ada.jam}.`,false,`${s.pan||s.nama} telah tercatat`)}
-  const antri=netMati();_mut++;
-  /* simpan di HP dulu (permanen), lalu dikirim ke server di belakang layar; suara tidak menunggu server */
-  aqTambah(baris,s,{st,jm,lama:ada?ada.st:''});
+  const lo=A(TODAY)[s.id];let ada=lo?{st:lo.st,jam:lo.jam}:null;
+  const adaAntrean=aqBaca().some(b=>b&&b.row&&b.sek===SEK&&b.row.siswa_id===s.id&&b.row.tanggal===TODAY);
+  if(adaAntrean){aqKirimSegera();scLast={s,duplikat:true};return hasil(`${s.pan} sudah memiliki scan yang masih menunggu konfirmasi server.`,false,`${s.pan} masih menunggu konfirmasi`)}
+  /* Cache lokal yang menyatakan Hadir/Terlambat harus diverifikasi ke server agar perubahan dari perangkat lain tidak membuat scan sah tertolak. */
+  if(ada&&(ada.st==='Hadir'||ada.st==='Terlambat')){
+   if(!netMati()){
+    const srv=await dbq(db.from('absensi').select('siswa_id,status,cara,catatan,jam_datang').eq('siswa_id',s.id).eq('tanggal',TODAY).maybeSingle());
+    if(srv){const fresh=fromRow(srv);S.absen[TODAY]=S.absen[TODAY]||{};S.absen[TODAY][s.id]=fresh;ada={st:fresh.st,jam:fresh.jam}}
+    else{if(S.absen[TODAY])delete S.absen[TODAY][s.id];ada=null}
+   }
+   if(ada&&(ada.st==='Hadir'||ada.st==='Terlambat')){scLast={s,duplikat:true};return hasil(`${s.pan} sudah tercatat ${ada.st.toLowerCase()} jam ${ada.jam}.`,false,`${s.pan||s.nama} telah tercatat`)}
+  }
+  const antri=netMati();
+  /* Simpan dan verifikasi antrean di HP lebih dulu. Jangan tampilkan berhasil bila penyimpanan lokal gagal. */
+  if(!aqTambah(baris,s,{st,jm,lama:ada?ada.st:''}))return hasil('Antrean scan gagal disimpan di HP. Absensi belum ditandai berhasil. Periksa ruang penyimpanan perangkat, lalu coba kembali.',false,'Penyimpanan scan gagal');
+  _mut++;
   (S.absen[TODAY]=S.absen[TODAY]||{})[s.id]={st,cara:'scan',cat:'',jam:jm,iso};if(ada)scanUbah.push({pan:s.pan,nama:s.nama,dari:ada.st,ke:st,jam:jm});scLast={s,st,jm};hasil(`${s.pan} ${st.toLowerCase()}, jam ${jm}.`+(ada?` (sebelumnya ${ada.st.toLowerCase()})`:'')+(antri?' Disimpan di HP, dikirim saat internet kembali.':''),true);const h=$('#hist');if(h)h.innerHTML=histHTML();scRefresh();
   aqKirimSegera()}
  catch(e){hasil('Gagal: '+(e.message||e),false)}finally{busy=false}}
