@@ -56,7 +56,7 @@ async function aqKirim(){
        else if(r&&['nonaktif','tidak_ditemukan','siswa_tidak_ditemukan'].includes(hasil)){aqHasil(b,r);selesai.add(kunci(b));buang++}
        else{sem=true;if(r&&!b._gagalTercatat){scanKoreksi.push({j:'gagal',pan:b.pan||'',nama:b.nama||'',alasan:'Server memberi hasil yang belum dikenali ('+String(r.hasil||'kosong')+'). Data tetap disimpan di HP dan akan dicoba kembali.'});b._gagalTercatat=true}belum.push(b)}});return belum};
      try{const belum=olah(part,await kirim(part));for(const b of belum){try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;sem=true;masalah.add(kunci(b));aqNaik(b)}}}
-     catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;for(const b of part){if(selesai.has(kunci(b)))continue;try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));aqNaik(b)}}}
+     catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;for(const b of part){if(selesai.has(kunci(b)))continue;try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;sem=true;masalah.add(kunci(b));aqNaik(b)}}}
      part.forEach(b=>{if(!selesai.has(kunci(b))){masalah.add(kunci(b));if(b._gagalTercatat)aqNaik(b)}})
     }catch(e){
      if(jaringanErr(e)){_netDown=true;break luar}
