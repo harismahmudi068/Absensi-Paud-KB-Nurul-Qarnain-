@@ -50,11 +50,11 @@ async function aqKirim(){
      /* 1 permintaan: server mengecek sekaligus menyimpan (yang sudah hadir/terlambat tidak ditimpa).
         Bila ditolak karena data bermasalah, ulangi satu per satu untuk mencari yang bermasalah */
      const kirim=arr=>dbqT(db.rpc('scan_absen',{p_baris:arr.map(b=>({siswa_id:b.row.siswa_id,tanggal:b.row.tanggal,status:b.row.status,jam_datang:b.row.jam_datang}))}),10000),masalah=new Set();
-     const olah=(arr,res)=>{const m={};(Array.isArray(res)?res:[]).forEach(r=>{if(r)m[String(r.siswa_id)]=r});arr.forEach(b=>aqHasil(b,m[String(b.row.siswa_id)]))};
-     try{olah(part,await kirim(part))}
-     catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;
-      for(const b of part){try{olah([b],await kirim([b]))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));b.n=(b.n||0)+1}}}
-     part.forEach(b=>{if(!masalah.has(kunci(b))){selesai.add(kunci(b));ok++}})
+     const olah=(arr,res)=>{const m={};(Array.isArray(res)?res:[]).forEach(r=>{if(r)m[String(r.siswa_id)]=r});const belum=[];
+      arr.forEach(b=>{const r=m[String(b.row.siswa_id)];if(r&&(r.hasil==='dicatat'||r.hasil==='sudah_tercatat')){aqHasil(b,r);selesai.add(kunci(b));ok++}else{if(r&&!b._gagalTercatat){aqHasil(b,r);b._gagalTercatat=true}belum.push(b)}});return belum};
+     try{const belum=olah(part,await kirim(part));for(const b of belum){try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));b.n=(b.n||0)+1}}}
+     catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;for(const b of part){if(selesai.has(kunci(b)))continue;try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));b.n=(b.n||0)+1}}}
+     part.forEach(b=>{if(!selesai.has(kunci(b)))masalah.add(kunci(b))})
     }catch(e){
      if(jaringanErr(e)){_netDown=true;break luar}
      /* galat server/sesi sementara: scan tetap disimpan di HP dan dicoba lagi nanti, tidak dihitung gagal */
@@ -63,7 +63,7 @@ async function aqKirim(){
    }
   }
  }finally{
-  const sisa=q.filter(b=>{if(selesai.has(kunci(b)))return false;if((b.n||0)>=10){buang++;aqGagal(b);return false}return true});
+  const sisa=q.filter(b=>!selesai.has(kunci(b)));
   const lain=aqBaca().filter(x=>x&&x.row&&!q.some(y=>y.sek===x.sek&&y.row.siswa_id===x.row.siswa_id&&y.row.tanggal===x.row.tanggal));
   aqTulis(sisa.concat(lain));_aBusy=false;_mut++;aqInfo();if(_aUlang){_aUlang=false;setTimeout(aqKirim,50)}}
  if(ok&&!scanner&&!usbOn&&!_akhirTunggu)toast(ok+' scan yang tersimpan di HP berhasil dikirim');
