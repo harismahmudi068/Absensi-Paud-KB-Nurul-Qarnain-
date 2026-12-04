@@ -51,7 +51,10 @@ async function aqKirim(){
         Bila ditolak karena data bermasalah, ulangi satu per satu untuk mencari yang bermasalah */
      const kirim=arr=>dbqT(db.rpc('scan_absen',{p_baris:arr.map(b=>({siswa_id:b.row.siswa_id,tanggal:b.row.tanggal,status:b.row.status,jam_datang:b.row.jam_datang}))}),10000),masalah=new Set();
      const olah=(arr,res)=>{const m={};(Array.isArray(res)?res:[]).forEach(r=>{if(r)m[String(r.siswa_id)]=r});const belum=[];
-      arr.forEach(b=>{const r=m[String(b.row.siswa_id)];if(r&&(r.hasil==='dicatat'||r.hasil==='sudah_tercatat')){aqHasil(b,r);selesai.add(kunci(b));ok++}else{if(r&&!b._gagalTercatat){aqHasil(b,r);b._gagalTercatat=true}belum.push(b)}});return belum};
+      arr.forEach(b=>{const r=m[String(b.row.siswa_id)],hasil=r&&String(r.hasil||'').toLowerCase();
+       if(r&&(hasil==='dicatat'||hasil==='sudah_tercatat')){aqHasil(b,r);selesai.add(kunci(b));ok++}
+       else if(r&&['nonaktif','tidak_ditemukan','siswa_tidak_ditemukan'].includes(hasil)){aqHasil(b,r);selesai.add(kunci(b));buang++}
+       else{if(r&&!b._gagalTercatat){scanKoreksi.push({j:'gagal',pan:b.pan||'',nama:b.nama||'',alasan:'Server memberi hasil yang belum dikenali ('+String(r.hasil||'kosong')+'). Data tetap disimpan di HP dan akan dicoba kembali.'});b._gagalTercatat=true}belum.push(b)}});return belum};
      try{const belum=olah(part,await kirim(part));for(const b of belum){try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));b.n=(b.n||0)+1}}}
      catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;for(const b of part){if(selesai.has(kunci(b)))continue;try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;masalah.add(kunci(b));b.n=(b.n||0)+1}}}
      part.forEach(b=>{if(!selesai.has(kunci(b)))masalah.add(kunci(b))})
