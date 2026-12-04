@@ -18,7 +18,7 @@ const usbPanel=()=>{const ph=usbPh,o=usbLayIsi(),
 const usbModal=()=>!!document.querySelector('.mb.show');
 function usbFokus(){const i=$('#usbIn');if(i&&usbOn&&view==='scan'&&!usbModal())i.focus({preventScroll:true})}
 async function setScanMode(m){unlockAC();if(m===scanMode)return;if(scanKunci())return tolakKunci();await stopScan();usbStop(true);scanMode=m;renderV()}
-async function usbSiap(){unlockAC();if(!scanKelas)return toast(PK,false);await stopScan();usbPh='cek';usbOn=false;renderV();
+async function usbSiap(){unlockAC();_usbInputKunci=false;if(!scanKelas)return toast(PK,false);await stopScan();usbPh='cek';usbOn=false;renderV();
  const ok=await cekLiburSebelumAbsensi(scanKelas,TODAY);
  if(view!=='scan'||usbPh!=='cek')return;
  if(!ok){usbPh='idle';renderV();return}
@@ -26,7 +26,7 @@ async function usbSiap(){unlockAC();if(!scanKelas)return toast(PK,false);await s
  if(view!=='scan'||usbPh!=='cek')return;
  usbPh='uji';usbOn=true;usbQ=[];usbUjiOto=false;usbOtoNext=false;renderV();usbFokus()}
 function usbBatal(){usbStop()}
-async function usbMulai(){liburPrompted={};unlockAC();suaraPanas();usbPh='prep';usbOn=false;usbQ=[];lastKode='';lastAt=0;clearTimeout(usbResT);usbRes=null;if(!await scanFotoPersiapkan())return;usbPh='scan';usbOn=true;renderV();scanPrepLepas();usbFokus();scanSegarkan()}
+async function usbMulai(){liburPrompted={};unlockAC();_usbInputKunci=false;suaraPanas();usbPh='prep';usbOn=false;usbQ=[];lastKode='';lastAt=0;clearTimeout(usbResT);usbRes=null;if(!await scanFotoPersiapkan())return;usbPh='scan';usbOn=true;renderV();scanPrepLepas();usbFokus();scanSegarkan()}
 async function usbTanyaSelesai(){if(usbPh!=='scan')return;const n=$('#cfn');if(n)n.textContent='Belum';
  let ya=false;try{ya=await konfirmasi('Apakah proses scan sudah selesai?',{judul:'Selesai scan?',ikon:'✅',ya:'Ya, selesai'})}finally{if(n)n.textContent='Batal'}
  if(ya)await usbStop(false,'selesai');else usbFokus()}
