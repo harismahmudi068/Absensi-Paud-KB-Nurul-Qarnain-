@@ -1102,9 +1102,12 @@ let SISWA_PUNYA_KELAS_ID = null;
 // JALUR WHATSAPP GURU — AI hanya menghasilkan JSON.
 // Webhook tetap memvalidasi identitas/nama/tanggal dan menjadi satu-satunya penulis database.
 // ============================================================
-async function cariGuru(dari) {
+// Semua staf sekolah yang sah boleh memakai perintah absensi via WhatsApp.
+const ROLE_STAF_WHATSAPP = ['guru', 'operator', 'pengelola', 'wakil_kepala', 'kepala_sekolah'];
+
+async function cariStafSekolah(dari) {
   const anggota = await sb('keanggotaan?sekolah_id=eq.' + Number(K().sekolahId) +
-    '&aktif=eq.true&role=eq.guru&select=profil_id');
+    '&aktif=eq.true&role=in.(' + ROLE_STAF_WHATSAPP.join(',') + ')&select=profil_id');
   const ids = [...new Set((anggota || []).map(x => String(x.profil_id || '')).filter(x => RE_UUID.test(x)))];
   if (!ids.length) return null;
   const profil = await sb('profil?id=in.(' + ids.join(',') + ')&aktif=eq.true&select=id,nama,no_wa');
@@ -1645,12 +1648,12 @@ async function proses(b) {
   const dari = getPengirim(b);
   const target = getTargetBalasan(b);
 
-  // Kenali nomor guru aktif sebelum jalur wali murid, termasuk saat guru menulis di grup.
-  // Pesan pribadi guru diproses khusus oleh AI Guru; pesan guru di grup diabaikan.
-  // Dengan urutan ini, nomor guru tidak mungkin jatuh ke jalur laporan wali murid.
+  // Kenali seluruh staf sekolah aktif sebelum jalur wali murid.
+  // Pesan pribadi staf diproses oleh AI; pesan staf di grup diabaikan.
+  // Dengan urutan ini, nomor staf tidak jatuh ke jalur laporan wali murid.
   if (!pesanDariSistem(b) && dari) {
-    const guru = await cariGuru(dari);
-    if (guru) {
+    const staf = await cariStafSekolah(dari);
+    if (staf) {
       if (groupId) {
         console.log('Pesan guru dari grup diabaikan; AI Guru hanya menerima chat pribadi');
         return;
@@ -1666,7 +1669,7 @@ async function proses(b) {
         return;
       }
       try {
-        await prosesPesanGuru({pesan,dari,target,guru});
+        await prosesPesanGuru({pesan,dari,target,guru:staf});
       } catch(e) {
         if (!replayGuru) await lepasKlaim(kunciGuru);
         throw e;
