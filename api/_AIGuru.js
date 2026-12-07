@@ -84,10 +84,10 @@ async function catatTokenPemakaianGuru(callbackCatat,response,status,kode) {
 
 function sesuaikanWaktuDariPesan(pesan,status,waktu) {
   const teks=String(pesan||'').toLowerCase();
-  if(!['hadir','terlambat'].includes(status)||!(/\\btadi\\b|\\bbaru saja\\b/.test(teks))) return waktu;
+  if(!['hadir','terlambat'].includes(status)||!(/\btadi\b|\bbaru saja\b/.test(teks))) return waktu;
   // Jangan menggeser tanggal yang memang disebut eksplisit atau konteks yang jelas menunjuk hari sebelumnya.
-  const tanggalEksplisit=/\\b(?:tanggal|tgl\\.?)\\s*\\d{1,2}\\b|\\b\\d{1,2}[\\/-]\\d{1,2}(?:[\\/-]\\d{2,4})?\\b/.test(teks);
-  const konteksLampau=/\\b(kemarin|kemaren|kelmarin|hari sebelumnya|sehari sebelumnya|minggu lalu|pekan lalu|bulan lalu|tahun lalu)\\b/.test(teks);
+  const tanggalEksplisit=/\b(?:tanggal|tgl\.?)\s*\d{1,2}\b|\b\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?\b/.test(teks);
+  const konteksLampau=/\b(kemarin|kemaren|kelmarin|hari sebelumnya|sehari sebelumnya|minggu lalu|pekan lalu|bulan lalu|tahun lalu)\b/.test(teks);
   if(tanggalEksplisit||konteksLampau) return waktu;
   return [{tipe:'hari_ini',jumlah_hari:1}];
 }
