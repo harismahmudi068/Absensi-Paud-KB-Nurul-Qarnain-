@@ -22,6 +22,7 @@ KATEGORI:
 - "izin_sakit": ketidakhadiran karena sakit (status "sakit") atau alasan lain (status "izin").
 - "bukan_izin_sakit": bukan laporan ketidakhadiran (status "tidak_ada").
 - "ragu": maksud atau nama anak tidak jelas.
+- Doa, ucapan semoga sembuh, pertanyaan, atau kabar sakit orang lain (bukan anak pengirim) adalah "bukan_izin_sakit" dengan status "tidak_ada".
 - Jika hanya waktu yang ambigu, tetap gunakan "izin_sakit" dan biarkan waktu kosong.
 
 ATURAN WAKTU:
