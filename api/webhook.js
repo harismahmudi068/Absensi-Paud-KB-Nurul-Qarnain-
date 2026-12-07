@@ -1123,7 +1123,7 @@ async function catatBalasanGuru(target, hasil) {
       method:'POST', prefer:'return=minimal',
       body:{
         sekolah_id:c.sekolahId,batch_id:crypto.randomUUID(),jenis:'balasan',
-        judul:'Balasan perintah absensi guru',label:'Balasan WhatsApp Guru',
+        judul:'Balasan perintah absensi staf',label:'Balasan WhatsApp Staf',
         nomor:String(c.pengirim).replace(/\\D/g,'').slice(0,20) || '-',
         fonnte_id:hasil.id,status:hasil.ok?'terjadwal':'gagal',
         error:hasil.ok?null:hasil.error
@@ -1165,12 +1165,12 @@ async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target}) 
     body:[{
       sekolah_id:sid,siswa_id:Number(siswa.id),tanggal:tanggalAbsensi[0],status,
       cara:'whatsapp',jam_datang:null,
-      catatan:('Dicatat oleh guru melalui WhatsApp: '+String(pesan||'')).slice(0,200),
+      catatan:('Dicatat oleh staf sekolah melalui WhatsApp: '+String(pesan||'')).slice(0,200),
       diubah:sekarang,diubah_oleh:null
     }],
     prefer:'resolution=merge-duplicates,return=minimal'
   });
-  await catatPesan(dari,pesan,status+': '+siswa.nama+' ['+tanggalAbsensi[0]+'] dicatat oleh guru',false);
+  await catatPesan(dari,pesan,status+': '+siswa.nama+' ['+tanggalAbsensi[0]+'] dicatat oleh staf sekolah',false);
   await kirimBalasanGuru(target,'Absensi berhasil disimpan.\\n\\n👧 *Nama:* '+siswa.nama+
     '\\n📅 *Tanggal:* '+formatTanggal(tanggalAbsensi[0])+
     '\\n✅ *Status:* *'+(status==='hadir'?'HADIR':'TERLAMBAT')+'*');
@@ -1181,7 +1181,7 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
   const siswaSekolah=await sb('siswa?sekolah_id=eq.'+sid+'&aktif=eq.true&select=id,nama,nama_panggilan,kelas_id');
   const statusGangguan=await bacaStatusGangguanAI();
   if(['perlu_manual','perlu_developer'].includes(statusGangguan.status_gangguan)) {
-    await catatPesan(dari,pesan,'Perintah guru belum diproses: AI sekolah sedang dalam mode manual',true);
+    await catatPesan(dari,pesan,'Perintah staf belum diproses: AI sekolah sedang dalam mode manual',true);
     await kirimBalasanGuru(target,'Layanan AI sekolah sedang dalam mode manual. Absensi belum diubah. Silakan catat sementara melalui aplikasi.');
     return;
   }
@@ -1207,7 +1207,7 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
   }
 
   if(hasilAI.intent!=='absensi') {
-    await catatPesan(dari,pesan,hasilAI.intent==='bukan_absensi'?'Pesan guru bukan perintah absensi':'Maksud perintah absensi belum jelas',true);
+    await catatPesan(dari,pesan,hasilAI.intent==='bukan_absensi'?'Pesan staf bukan perintah absensi':'Maksud perintah absensi belum jelas',true);
     await kirimBalasanGuru(target,'Saya belum menemukan perintah absensi yang jelas. Silakan sebutkan nama siswa dan status *hadir, terlambat, izin,* atau *sakit*. Absensi belum diubah.');
     return;
   }
@@ -1232,7 +1232,7 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
   K().namaAnak=siswa.nama;
   const rencana=await buatRencana(hasilAI.status,hasilAI.waktu,[siswa]);
   if(!rencana.ok) {
-    await catatPesan(dari,pesan,'Perintah guru ditolak: '+rencana.alasan,true);
+    await catatPesan(dari,pesan,'Perintah staf ditolak: '+rencana.alasan,true);
     await kirimBalasanGuru(target,'Tanggal atau durasi pada pesan belum dapat dipastikan ('+rencana.alasan+'). Absensi belum diubah. Mohon periksa tanggalnya.');
     return;
   }
@@ -1655,7 +1655,7 @@ async function proses(b) {
     const staf = await cariStafSekolah(dari);
     if (staf) {
       if (groupId) {
-        console.log('Pesan guru dari grup diabaikan; AI Guru hanya menerima chat pribadi');
+        console.log('Pesan staf dari grup diabaikan; AI hanya menerima chat pribadi');
         return;
       }
       const ctxGuru = K();
@@ -1665,7 +1665,7 @@ async function proses(b) {
       const replayGuru = b.__ai_retry_replay === true;
       const kunciGuru = replayGuru ? String(b.__ai_dedup_key || kunciDuplikat(dari,pesan)) : kunciDuplikat(dari,pesan);
       if (!replayGuru && !(await klaimPesan(kunciGuru))) {
-        console.log('Pesan WhatsApp guru duplikat diabaikan');
+        console.log('Pesan WhatsApp staf duplikat diabaikan');
         return;
       }
       try {
