@@ -65,13 +65,13 @@ function rapikanWaktu(list) {
   return valid.length?valid:[{tipe:'hari_ini',jumlah_hari:1}];
 }
 
-async function catatPemakaian(catat,response,status,kode) {
-  if(typeof catat!=='function') return;
+async function catatTokenPemakaianGuru(callbackCatat,response,status,kode) {
+  if(typeof callbackCatat!=='function') return;
   const u=response&&response.usageMetadata?response.usageMetadata:{};
   const angka=v=>Number.isFinite(Number(v))&&v!==null&&v!==undefined?Math.max(0,Math.trunc(Number(v))):null;
   const ada=u.promptTokenCount!=null||u.candidatesTokenCount!=null||u.totalTokenCount!=null;
   try {
-    await catat({
+    await callbackCatat({
       layanan:'analisis_guru',model:MODEL,input_tokens:angka(u.promptTokenCount),
       output_tokens:angka(u.candidatesTokenCount),total_tokens:angka(u.totalTokenCount),
       status:status==='gagal'?'gagal':(ada?'berhasil':'metadata_tidak_tersedia'),
@@ -141,7 +141,7 @@ async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,ca
       const intent=['absensi','bukan_absensi','ragu'].includes(raw.intent)?raw.intent:'ragu';
       const status=['izin','sakit','hadir','terlambat'].includes(raw.status)?raw.status:'tidak_ada';
       const confidence=Number(raw.confidence);
-      await catatPemakaian(catatPemakaian,response,'berhasil',null);
+      await catatTokenPemakaianGuru(catatPemakaian,response,'berhasil',null);
       return {
         intent,status,student_name:String(raw.student_name||'').trim().slice(0,160),
         waktu:rapikanWaktu(raw.waktu),alasan:String(raw.alasan||'').trim().slice(0,300),
@@ -156,7 +156,7 @@ async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,ca
         sementara:info.sementara===true,permanen:info.permanen===true,
         perluNotifikasi:!!info.perluNotifikasi,guard:e&&e.isGeminiGuard===true
       });
-      if(!(e&&e.isGeminiGuard)) await catatPemakaian(catatPemakaian,response,'gagal',info.kode||'AI_REQUEST_FAILED');
+      if(!(e&&e.isGeminiGuard)) await catatTokenPemakaianGuru(catatPemakaian,response,'gagal',info.kode||'AI_REQUEST_FAILED');
       lastError=e;
     }
   }
