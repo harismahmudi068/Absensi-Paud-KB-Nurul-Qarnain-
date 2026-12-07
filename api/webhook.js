@@ -1133,7 +1133,14 @@ async function catatBalasanGuru(target, hasil) {
 }
 
 async function kirimBalasanGuru(target, teks) {
-  const hasil = await kirimFonnteRinci(target,bungkusBalasan([String(teks || '')]));
+  // Hasil dari simpan() kadang sudah dibungkus salam untuk wali murid.
+  // Lepas bungkus lama sebelum mengganti sapaan dan membungkus khusus staf.
+  let isi=String(teks || '').trim();
+  const baris=isi.split(/\\r?\\n/);
+  if(baris[0]?.trim()===salam()) baris.shift();
+  if(baris[baris.length-1]?.trim()===penutup()) baris.pop();
+  isi=baris.join('\\n').trim().replace(/Bunda/g,'Bapak/Ibu Guru');
+  const hasil = await kirimFonnteRinci(target,bungkusBalasan([isi]));
   if (hasil.ok) await tandaiPesanDibalas();
   await catatBalasanGuru(target,hasil);
   return hasil.ok;
