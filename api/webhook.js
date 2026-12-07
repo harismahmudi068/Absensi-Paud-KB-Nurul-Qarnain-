@@ -873,7 +873,7 @@ async function tandaiPesanDibalas() {
   }
 }
 
-async function simpan(dari, pesan, anak, status, catatan, rencana, tambahan = []) {
+async function simpan(dari, pesan, anak, status, catatan, rencana, tambahan = [], pelakuId = null) {
   // Tanggal dihitung per anak, karena libur_tanggal bisa khusus kelas tertentu.
   const per = anak.map(s => ({ s, ...rencana.untuk(s.kelas_id) }));
   const aktif = per.filter(p => p.tanggal.length);
@@ -917,7 +917,7 @@ async function simpan(dari, pesan, anak, status, catatan, rencana, tambahan = []
 
       tulis.forEach(d => rows.push({
         sekolah_id: K().sekolahId, siswa_id: p.s.id, tanggal: d, status, cara: 'whatsapp', jam_datang: null,
-        catatan: catatanDb || null, diubah, diubah_oleh: null
+        catatan: catatanDb || null, diubah, diubah_oleh: pelakuId || null
       }));
       const lanjut = typeof rencana.lanjut === 'function'
         ? rencana.lanjut(p.s.kelas_id, tulis[tulis.length - 1])
@@ -1153,7 +1153,7 @@ function pesanDariSistem(b) {
   return keys.some(k=>b[k]===true||String(b[k]||'').toLowerCase()==='true'||String(b[k]||'')==='1');
 }
 
-async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target}) {
+async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target,guru}) {
   const sid=Number(K().sekolahId),hariIni=tanggal();
   if(tanggalAbsensi.length!==1||tanggalAbsensi[0]!==hariIni) {
     await catatPesan(dari,pesan,'Perintah hadir/terlambat ditolak: hanya dapat mencatat tanggal hari ini',true);
@@ -1174,7 +1174,7 @@ async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target}) 
       sekolah_id:sid,siswa_id:Number(siswa.id),tanggal:tanggalAbsensi[0],status,
       cara:'whatsapp',jam_datang:(ada&&ada[0]&&ada[0].jam_datang)||null,
       catatan:('Dicatat oleh staf sekolah melalui WhatsApp: '+String(pesan||'')).slice(0,200),
-      diubah:sekarang,diubah_oleh:null
+      diubah:sekarang,diubah_oleh:guru.id
     }],
     prefer:'resolution=merge-duplicates,return=minimal'
   });
@@ -1253,12 +1253,12 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
   }
 
   if(hasilAI.status==='hadir'||hasilAI.status==='terlambat') {
-    await simpanHadirGuru({siswa,status:hasilAI.status,tanggalAbsensi,pesan,dari,target});
+    await simpanHadirGuru({siswa,status:hasilAI.status,tanggalAbsensi,pesan,dari,target,guru});
     return;
   }
 
   // Izin/sakit menggunakan jalur simpan dan kalender sekolah yang sudah dipakai Webhook wali.
-  const hasilSimpan=await simpan(dari,pesan,[siswa],hasilAI.status,pesan,rencana);
+  const hasilSimpan=await simpan(dari,pesan,[siswa],hasilAI.status,pesan,rencana,[],guru.id);
   if(hasilSimpan.notifikasi&&Array.isArray(hasilSimpan.notifikasi.laporan)) {
     for(const laporan of hasilSimpan.notifikasi.laporan) {
       try {
