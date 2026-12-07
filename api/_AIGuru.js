@@ -13,6 +13,8 @@ const SYSTEM_PROMPT = [
   'Jika status jelas: izin, sakit, hadir, atau terlambat. Jika status tidak jelas, intent ragu dan status tidak_ada.',
   'Jika pesan bukan perintah absensi, intent bukan_absensi.',
   'WAKTU: hari ini=hari_ini; besok=besok; lusa=lusa; nama hari=nama_hari; tanggal eksplisit=tanggal; waktu lampau=lampau.',
+  'Kata tadi/baru saja yang merujuk kejadian pada hari pesan dikirim berarti hari_ini, bukan lampau. Untuk hadir/terlambat, frasa tadi pagi/siang/sore/hari ini tetap hari_ini kecuali pesan jelas menyebut kemarin atau tanggal lampau.',
+  'Jika pesan menyebut terlambat atau hadir lalu menegaskan bukan alpa/tidak alpa, gunakan status eksplisit terlambat/hadir; jangan mengubahnya menjadi status lain.',
   'Jika pesan menyebut beberapa hari terpisah, buat satu entri per hari. Jika menyebut rentang, gunakan sampai.',
   'Untuk durasi seperti 3 hari atau seminggu, isi jumlah_hari. Jangan mengubah daftar hari menjadi rentang.',
   'Untuk tanggal angka gunakan format Indonesia HARI/BULAN/TAHUN. Jika tahun tidak disebut, kosongkan.',
@@ -80,6 +82,16 @@ async function catatTokenPemakaianGuru(callbackCatat,response,status,kode) {
   } catch(e) { console.warn('Pencatatan pemakaian AI Guru dilewati:',e.message||e); }
 }
 
+function sesuaikanWaktuDariPesan(pesan,status,waktu) {
+  const teks=String(pesan||'').toLowerCase();
+  if(!['hadir','terlambat'].includes(status)||!(/\\btadi\\b|\\bbaru saja\\b/.test(teks))) return waktu;
+  // Jangan menggeser tanggal yang memang disebut eksplisit atau konteks yang jelas menunjuk hari sebelumnya.
+  const tanggalEksplisit=/\\b(?:tanggal|tgl\\.?)\\s*\\d{1,2}\\b|\\b\\d{1,2}[\\/-]\\d{1,2}(?:[\\/-]\\d{2,4})?\\b/.test(teks);
+  const konteksLampau=/\\b(kemarin|kemaren|kelmarin|hari sebelumnya|sehari sebelumnya|minggu lalu|pekan lalu|bulan lalu|tahun lalu)\\b/.test(teks);
+  if(tanggalEksplisit||konteksLampau) return waktu;
+  return [{tipe:'hari_ini',jumlah_hari:1}];
+}
+
 async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,catatPemakaian}) {
   const keys=Array.isArray(kunciAi)
     ? kunciAi.filter(x=>x&&x.error_permanen!==true&&String(x.api_key||'').trim())
@@ -144,7 +156,7 @@ async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,ca
       await catatTokenPemakaianGuru(catatPemakaian,response,'berhasil',null);
       return {
         intent,status,student_name:String(raw.student_name||'').trim().slice(0,160),
-        waktu:rapikanWaktu(raw.waktu),alasan:String(raw.alasan||'').trim().slice(0,300),
+        waktu:sesuaikanWaktuDariPesan(pesan,status,rapikanWaktu(raw.waktu)),alasan:String(raw.alasan||'').trim().slice(0,300),
         confidence:Number.isFinite(confidence)?Math.max(0,Math.min(1,confidence)):0,
         gangguanApiKeys:attempts.filter(x=>x.permanen&&x.perluNotifikasi)
       };
