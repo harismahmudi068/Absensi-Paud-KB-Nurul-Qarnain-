@@ -1171,9 +1171,9 @@ async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target}) 
     prefer:'resolution=merge-duplicates,return=minimal'
   });
   await catatPesan(dari,pesan,status+': '+siswa.nama+' ['+tanggalAbsensi[0]+'] dicatat oleh staf sekolah',false);
-  await kirimBalasanGuru(target,'Absensi berhasil disimpan.\\n\\n👧 *Nama:* '+siswa.nama+
-    '\\n📅 *Tanggal:* '+formatTanggal(tanggalAbsensi[0])+
-    '\\n✅ *Status:* *'+(status==='hadir'?'HADIR':'TERLAMBAT')+'*');
+  await kirimBalasanGuru(target,'Absensi berhasil disimpan.\n\n👧 *Nama:* '+siswa.nama+
+    '\n📅 *Tanggal:* '+formatTanggal(tanggalAbsensi[0])+
+    '\n✅ *Status:* *'+(status==='hadir'?'HADIR':'TERLAMBAT')+'*');
 }
 
 async function prosesPesanGuru({pesan,dari,target,guru}) {
@@ -1221,10 +1221,10 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
   if(cocok.status!=='cocok') {
     const kandidat=(cocok.kandidat||[]).map(x=>x.nama).filter(Boolean);
     await catatPesan(dari,pesan,cocok.status==='ambigu'?'Nama siswa ambigu: '+hasilAI.student_name:'Nama siswa tidak ditemukan: '+hasilAI.student_name,true);
-    const rincian=kandidat.length?'\\n\\nNama yang paling mendekati:\\n'+kandidat.map(x=>'• '+x).join('\\n'):'';
+    const rincian=kandidat.length?'\n\nNama yang paling mendekati:\n'+kandidat.map(x=>'• '+x).join('\n'):'';
     await kirimBalasanGuru(target,(cocok.status==='ambigu'
       ? 'Ada beberapa siswa dengan nama yang mirip. Mohon kirim ulang menggunakan nama lengkap agar tidak salah mencatat.'
-      : 'Nama *'+hasilAI.student_name+'* belum cocok dengan data siswa aktif di sekolah ini. Mohon periksa ejaan atau gunakan nama lengkap.')+rincian+'\\n\\nAbsensi belum diubah.');
+      : 'Nama *'+hasilAI.student_name+'* belum cocok dengan data siswa aktif di sekolah ini. Mohon periksa ejaan atau gunakan nama lengkap.')+rincian+'\n\nAbsensi belum diubah.');
     return;
   }
 
