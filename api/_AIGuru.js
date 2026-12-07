@@ -1,0 +1,222 @@
+// Modul pendukung AI Guru. Bukan endpoint/serverless function baru.
+// AI hanya mengubah pesan bebas menjadi JSON; validasi dan penyimpanan tetap dilakukan Webhook.
+const { GoogleGenAI, Type } = require('@google/genai');
+const { generateContentDenganPengaman, klasifikasiErrorGemini } = require('./_geminiGuard');
+
+const MODEL = 'gemini-3.5-flash-lite';
+const SYSTEM_PROMPT = [
+  'Anda adalah penerjemah maksud pesan WhatsApp guru PAUD menjadi data absensi terstruktur.',
+  'Pahami bahasa Indonesia sehari-hari, singkatan, typo, kalimat tidak baku, dan pesan panjang.',
+  'TUGAS HANYA mengenali perintah absensi satu siswa: hadir, terlambat, izin, atau sakit.',
+  'Jangan pernah membuat atau menebak nama siswa. Ambil nama yang benar-benar disebut. Jika tidak ada, student_name kosong.',
+  'Jangan mengarang tanggal. Jika tidak ada tanggal, gunakan hari_ini. Gunakan zona waktu Asia/Jakarta.',
+  'Jika status jelas: izin, sakit, hadir, atau terlambat. Jika status tidak jelas, intent ragu dan status tidak_ada.',
+  'Jika pesan bukan perintah absensi, intent bukan_absensi.',
+  'WAKTU: hari ini=hari_ini; besok=besok; lusa=lusa; nama hari=nama_hari; tanggal eksplisit=tanggal; waktu lampau=lampau.',
+  'Jika pesan menyebut beberapa hari terpisah, buat satu entri per hari. Jika menyebut rentang, gunakan sampai.',
+  'Untuk durasi seperti 3 hari atau seminggu, isi jumlah_hari. Jangan mengubah daftar hari menjadi rentang.',
+  'Untuk tanggal angka gunakan format Indonesia HARI/BULAN/TAHUN. Jika tahun tidak disebut, kosongkan.',
+  'Jika menyebut nama hari dan tanggal sekaligus, isi hari_tertulis persis sebagai nama_hari pada entri tanggal.',
+  'Untuk sakit, Webhook akan menerapkan aturan otomatis tiga hari sekolah aktif yang sudah berlaku.',
+  'Nama status harus salah satu dari izin, sakit, hadir, terlambat, tidak_ada.',
+  'Keluaran WAJIB JSON sesuai schema. Jangan sertakan Markdown atau penjelasan.'
+].join('\n');
+
+function rapikanWaktu(list) {
+  const valid = [];
+  for (const w of (Array.isArray(list) ? list : [])) {
+    if (!w || !['hari_ini','besok','lusa','nama_hari','tanggal','lampau'].includes(w.tipe)) continue;
+    const x = { tipe:w.tipe, jumlah_hari:Math.max(1,Math.min(30,Number(w.jumlah_hari)||1)) };
+    if (w.tipe === 'nama_hari') {
+      x.nama_hari = String(w.nama_hari||'').toLowerCase().replace(/[^a-z]/g,'');
+      x.pekan_depan = w.pekan_depan === true;
+      if (!['senin','selasa','rabu','kamis','jumat','sabtu','minggu','ahad'].includes(x.nama_hari)) continue;
+    }
+    if (w.tipe === 'tanggal') {
+      x.tanggal = Number(w.tanggal);
+      if (!Number.isInteger(x.tanggal)||x.tanggal<1||x.tanggal>31) continue;
+      const bulan=Number(w.bulan), tahun=Number(w.tahun);
+      if (Number.isInteger(bulan)&&bulan>=1&&bulan<=12) x.bulan=bulan;
+      if (Number.isInteger(tahun)&&tahun>=2000&&tahun<=2100) x.tahun=tahun;
+      if (w.hari_tertulis) x.hari_tertulis=String(w.hari_tertulis).toLowerCase().replace(/[^a-z]/g,'');
+    }
+    if (w.sampai) {
+      if (!['hari_ini','besok','lusa','nama_hari','tanggal'].includes(w.sampai.tipe)) {
+        x.sampai_gagal=true;
+      } else {
+        const z={tipe:w.sampai.tipe};
+        if (z.tipe==='nama_hari') {
+          z.nama_hari=String(w.sampai.nama_hari||'').toLowerCase().replace(/[^a-z]/g,'');
+          z.pekan_depan=w.sampai.pekan_depan===true;
+          if (!['senin','selasa','rabu','kamis','jumat','sabtu','minggu','ahad'].includes(z.nama_hari)) x.sampai_gagal=true;
+        }
+        if (z.tipe==='tanggal') {
+          z.tanggal=Number(w.sampai.tanggal);
+          if (!Number.isInteger(z.tanggal)||z.tanggal<1||z.tanggal>31) x.sampai_gagal=true;
+          const b=Number(w.sampai.bulan),t=Number(w.sampai.tahun);
+          if (Number.isInteger(b)&&b>=1&&b<=12) z.bulan=b;
+          if (Number.isInteger(t)&&t>=2000&&t<=2100) z.tahun=t;
+        }
+        if (!x.sampai_gagal) x.sampai=z;
+      }
+    }
+    valid.push(x);
+  }
+  return valid.length?valid:[{tipe:'hari_ini',jumlah_hari:1}];
+}
+
+async function catatPemakaian(catat,response,status,kode) {
+  if(typeof catat!=='function') return;
+  const u=response&&response.usageMetadata?response.usageMetadata:{};
+  const angka=v=>Number.isFinite(Number(v))&&v!==null&&v!==undefined?Math.max(0,Math.trunc(Number(v))):null;
+  const ada=u.promptTokenCount!=null||u.candidatesTokenCount!=null||u.totalTokenCount!=null;
+  try {
+    await catat({
+      layanan:'analisis_guru',model:MODEL,input_tokens:angka(u.promptTokenCount),
+      output_tokens:angka(u.candidatesTokenCount),total_tokens:angka(u.totalTokenCount),
+      status:status==='gagal'?'gagal':(ada?'berhasil':'metadata_tidak_tersedia'),
+      kode_error:kode||null
+    });
+  } catch(e) { console.warn('Pencatatan pemakaian AI Guru dilewati:',e.message||e); }
+}
+
+async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,catatPemakaian}) {
+  const keys=Array.isArray(kunciAi)
+    ? kunciAi.filter(x=>x&&x.error_permanen!==true&&String(x.api_key||'').trim())
+    : (String(kunciAi||'').trim()?[{id:null,label:'API Key sekolah',api_key:String(kunciAi).trim()}]:[]);
+  if(!keys.length) throw new Error('Kunci AI sekolah belum tersedia.');
+  const schema={
+    type:Type.OBJECT,
+    properties:{
+      intent:{type:Type.STRING,enum:['absensi','bukan_absensi','ragu']},
+      student_name:{type:Type.STRING},
+      status:{type:Type.STRING,enum:['izin','sakit','hadir','terlambat','tidak_ada']},
+      waktu:{
+        type:Type.ARRAY,
+        items:{
+          type:Type.OBJECT,
+          properties:{
+            tipe:{type:Type.STRING,enum:['hari_ini','besok','lusa','nama_hari','tanggal','lampau']},
+            nama_hari:{type:Type.STRING},pekan_depan:{type:Type.BOOLEAN},
+            tanggal:{type:Type.INTEGER},bulan:{type:Type.INTEGER},tahun:{type:Type.INTEGER},
+            hari_tertulis:{type:Type.STRING},jumlah_hari:{type:Type.INTEGER},
+            sampai:{
+              type:Type.OBJECT,
+              properties:{
+                tipe:{type:Type.STRING,enum:['hari_ini','besok','lusa','nama_hari','tanggal']},
+                nama_hari:{type:Type.STRING},pekan_depan:{type:Type.BOOLEAN},
+                tanggal:{type:Type.INTEGER},bulan:{type:Type.INTEGER},tahun:{type:Type.INTEGER}
+              },
+              required:['tipe']
+            }
+          },
+          required:['tipe','jumlah_hari']
+        }
+      },
+      alasan:{type:Type.STRING},confidence:{type:Type.NUMBER}
+    },
+    required:['intent','student_name','status','waktu','alasan','confidence'],
+    additionalProperties:false
+  };
+  const input={tanggal_hari_ini:String(tanggalHariIni||''),pesan_asli:String(pesan||'')};
+  const attempts=[];
+  let lastError=null;
+  for(const key of keys) {
+    let response=null;
+    const label=String(key.label||'Akun Gemini').slice(0,60);
+    try {
+      const ai=new GoogleGenAI({apiKey:String(key.api_key).trim()});
+      response=await generateContentDenganPengaman({
+        model:MODEL,apiKeyId:key.id,pengamanGemini,
+        generate:()=>ai.models.generateContent({
+          model:MODEL,contents:JSON.stringify(input),
+          config:{
+            systemInstruction:SYSTEM_PROMPT,responseMimeType:'application/json',
+            responseSchema:schema,temperature:0,maxOutputTokens:512,
+            abortSignal:typeof AbortSignal!=='undefined'&&AbortSignal.timeout?AbortSignal.timeout(25000):undefined
+          }
+        })
+      });
+      const raw=JSON.parse(String(response&&response.text||'').trim());
+      const intent=['absensi','bukan_absensi','ragu'].includes(raw.intent)?raw.intent:'ragu';
+      const status=['izin','sakit','hadir','terlambat'].includes(raw.status)?raw.status:'tidak_ada';
+      const confidence=Number(raw.confidence);
+      await catatPemakaian(catatPemakaian,response,'berhasil',null);
+      return {
+        intent,status,student_name:String(raw.student_name||'').trim().slice(0,160),
+        waktu:rapikanWaktu(raw.waktu),alasan:String(raw.alasan||'').trim().slice(0,300),
+        confidence:Number.isFinite(confidence)?Math.max(0,Math.min(1,confidence)):0,
+        gangguanApiKeys:attempts.filter(x=>x.permanen&&x.perluNotifikasi)
+      };
+    } catch(e) {
+      const info=e&&e.geminiInfo?e.geminiInfo:klasifikasiErrorGemini(e);
+      attempts.push({
+        key_id:key.id||null,label,http_status:info.httpStatus||null,
+        kode:info.kode||'AI_REQUEST_FAILED',detail:String(e&&e.message||e).slice(0,500),
+        sementara:info.sementara===true,permanen:info.permanen===true,
+        perluNotifikasi:!!info.perluNotifikasi,guard:e&&e.isGeminiGuard===true
+      });
+      if(!(e&&e.isGeminiGuard)) await catatPemakaian(catatPemakaian,response,'gagal',info.kode||'AI_REQUEST_FAILED');
+      lastError=e;
+    }
+  }
+  const allBusy=attempts.length===keys.length&&attempts.every(x=>
+    x.guard&&/^GEMINI_GUARD_(BUSY|COOLDOWN|JEDA_ANTAR_PERMINTAAN|BATAS_LOKAL_PER_MENIT|ATTEMPT_MARKER_FAILED)$/.test(String(x.kode||''))
+  );
+  const err=new Error(allBusy?'Semua API Key Gemini sedang sibuk atau dalam jeda.':'Seluruh API Key Gemini gagal memproses pesan guru.');
+  err.code=allBusy?'ALL_GEMINI_KEYS_BUSY':'ALL_GEMINI_KEYS_FAILED';
+  err.isGeminiBusy=allBusy;err.attempts=attempts;
+  err.semuaSementara=attempts.length>0&&attempts.every(x=>x.sementara);
+  err.permanen=attempts.some(x=>x.permanen);err.isGeminiFailover=true;err.cause=lastError||null;
+  throw err;
+}
+
+function tokensNama(value) {
+  return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .toLowerCase().replace(/[^a-z0-9\s]/g,' ').split(/\s+/)
+    .filter(x=>x.length>=2&&!['anak','ananda','adik','nak','sdr','sdri','bin','binti'].includes(x));
+}
+function jarakEdit(a,b) {
+  const d=Array.from({length:a.length+1},(_,i)=>[i]);
+  for(let j=1;j<=b.length;j++) d[0][j]=j;
+  for(let i=1;i<=a.length;i++) for(let j=1;j<=b.length;j++)
+    d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));
+  return d[a.length][b.length];
+}
+function cocokToken(a,b) {
+  if(a===b) return {ok:true,score:1};
+  const panjang=Math.max(a.length,b.length),jarak=jarakEdit(a,b);
+  const batas=panjang>=5?2:(panjang>=4?1:0);
+  if(jarak<=batas) return {ok:true,score:1-jarak/panjang};
+  if(Math.min(a.length,b.length)>=4&&(a.startsWith(b)||b.startsWith(a))) {
+    const rasio=Math.min(a.length,b.length)/panjang;
+    if(rasio>=0.75) return {ok:true,score:rasio*0.96};
+  }
+  return {ok:false,score:0};
+}
+function cocokkanSiswa(nama,daftar) {
+  const query=tokensNama(nama);
+  if(!query.length) return {status:'tidak_ditemukan',kandidat:[]};
+  const hasil=[];
+  for(const siswa of (daftar||[])) {
+    const namaTokens=[...tokensNama(siswa.nama),...tokensNama(siswa.nama_panggilan)];
+    if(!namaTokens.length) continue;
+    const nilai=[];let semua=true;
+    for(const q of query) {
+      let terbaik={ok:false,score:0};
+      for(const t of namaTokens) {const c=cocokToken(q,t);if(c.score>terbaik.score) terbaik=c;}
+      if(!terbaik.ok){semua=false;break;}
+      nilai.push(terbaik.score);
+    }
+    if(!semua) continue;
+    const score=nilai.reduce((a,b)=>a+b,0)/nilai.length;
+    if(score>=0.58) hasil.push({siswa,score});
+  }
+  hasil.sort((a,b)=>b.score-a.score);
+  if(!hasil.length) return {status:'tidak_ditemukan',kandidat:[]};
+  const top=hasil[0],second=hasil[1];
+  if(second&&top.score-second.score<0.12)
+    return {status:'ambigu',kandidat:hasil.slice(0,3).map(x=>x.siswa)};
+  return {status:'cocok',siswa:top.siswa,score:top.score,kandidat:hasil.slice(0,3).map(x=>x.siswa)};
+}
+module.exports={analisisPesanGuru,cocokkanSiswa};
