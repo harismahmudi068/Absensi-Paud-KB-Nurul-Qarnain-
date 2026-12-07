@@ -810,7 +810,8 @@ async function buatRencana(status, waktu, anak = []) {
   const semua = new Set();
   for (const w of sumber) {
     if (w.sampai_gagal) return { ok: false, alasan: 'tanggal akhir rentang tidak dapat dihitung' };
-    const mulai = hitungTanggal(w, T);
+    const mulai = (w.tipe === 'nama_hari' && !w.pekan_depan && INDEKS_HARI[w.nama_hari] === indeksHari(T))
+      ? T : hitungTanggal(w, T);
     if (!mulai) return { ok: false, alasan: `waktu tidak dapat dihitung (${w.tipe})` };
 
     let jumlah = Math.max(1, Number(w.jumlah_hari) || 1);
@@ -1160,7 +1161,7 @@ async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target}) 
     return;
   }
   const ada=await sb('absensi?sekolah_id=eq.'+sid+'&siswa_id=eq.'+Number(siswa.id)+
-    '&tanggal=in.('+tanggalAbsensi.join(',')+')&select=tanggal,status');
+    '&tanggal=in.('+tanggalAbsensi.join(',')+')&select=tanggal,status,jam_datang');
   if((ada||[]).some(x=>x.status==='libur')) {
     await catatPesan(dari,pesan,'Tidak diubah: tanggal siswa sudah tercatat libur',true);
     await kirimBalasanGuru(target,'Tanggal hari ini untuk *'+siswa.nama+'* sudah tercatat *libur*. Absensi tidak diubah.');
@@ -1171,7 +1172,7 @@ async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target}) 
     method:'POST',
     body:[{
       sekolah_id:sid,siswa_id:Number(siswa.id),tanggal:tanggalAbsensi[0],status,
-      cara:'whatsapp',jam_datang:null,
+      cara:'whatsapp',jam_datang:(ada&&ada[0]&&ada[0].jam_datang)||null,
       catatan:('Dicatat oleh staf sekolah melalui WhatsApp: '+String(pesan||'')).slice(0,200),
       diubah:sekarang,diubah_oleh:null
     }],
@@ -1263,7 +1264,7 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
       try {
         await require('./_lib').catatPengingatIzinSakit({
           sekolahId:hasilSimpan.notifikasi.sekolahId,siswaId:laporan.siswaId,
-          status:laporan.status,sumber:'WhatsApp Guru',tanggal:laporan.tanggal,
+          status:laporan.status,sumber:'whatsapp',tanggal:laporan.tanggal,
           laporanDiubah:laporan.laporanDiubah,tanggalTindakLanjut:laporan.tanggalTindakLanjut
         });
       } catch(e) { console.error('Gagal membuat pengingat izin/sakit dari guru:',e.message||e); }
@@ -1297,12 +1298,14 @@ const IZIN = /\b(izin|ijin|permisi|tidak masuk|ga masuk|gak masuk|nggak masuk|ng
 
 // Penyaring awal KHUSUS pesan grup: percakapan umum tidak perlu memakai kuota Gemini.
 // Pemicu hanya mengarahkan pesan ke deteksi cepat/AI, bukan otomatis mencatat absensi.
-// Pemicu grup harus menunjukkan maksud ketidakhadiran, bukan sekadar menyebut penyakit.
-// Kata "sakit/demam/flu/batuk" tanpa konteks tidak cukup (mis. doa untuk teman yang sakit).
+// Sebutan sakit diteruskan ke AI untuk dinilai; percakapan umum tetap disaring.
 const PEMICU_PESAN_GRUP = /\b(izin(?:\s+(?:tidak\s+masuk|tidak\s+hadir|tidak\s+bisa\s+masuk|tidak\s+bisa\s+hadir|sekolah|karena))|ijin(?:\s+(?:tidak\s+masuk|tidak\s+hadir|tidak\s+bisa\s+masuk|tidak\s+bisa\s+hadir|sekolah|karena))|permisi(?:\s+(?:tidak\s+masuk|tidak\s+hadir|tidak\s+bisa\s+hadir))|tidak\s+masuk(?:\s+sekolah)?|ga\s+masuk|gak\s+masuk|nggak\s+masuk|ngga\s+masuk|tidak\s+bisa\s+masuk(?:\s+sekolah)?|tidak\s+dapat\s+masuk(?:\s+sekolah)?|ga\s+bisa\s+masuk|gak\s+bisa\s+masuk|nggak\s+bisa\s+masuk|tidak\s+hadir|tidak\s+bisa\s+hadir|tidak\s+dapat\s+hadir|tidak\s+bisa\s+berangkat|tidak\s+dapat\s+berangkat|tidak\s+bisa\s+sekolah|tidak\s+dapat\s+sekolah|belum\s+bisa\s+masuk|belum\s+bisa\s+sekolah|belum\s+bisa\s+berangkat|berhalangan\s+hadir|tidak\s+mengikuti\s+(?:pembelajaran|kegiatan|sekolah)|tidak\s+masuk\s+karena|tidak\s+masuk\s+akibat)\b/i;
 
 function adaPemicuPesanGrup(pesan) {
-  return PEMICU_PESAN_GRUP.test(String(pesan || ''));
+  const p = String(pesan || '');
+  if (PEMICU_PESAN_GRUP.test(p) || SAKIT.test(p)) return true;
+  if (/\b(izin|ijin)\s+(bertanya|tanya|share|info)\b/i.test(p)) return false;
+  return /\b(izin|ijin)\b/i.test(p) && /\b(hari\s+ini|besok)\b/i.test(p);
 }
 
 // Frasa ini membuat konteks perlu dianalisis AI, agar pesan lama/masa depan/penyangkalan
@@ -1320,6 +1323,7 @@ const ADA_LABEL_NAMA = /\bnama\s*(lengkap|anak|ananda|siswa)?\s*[:=]/i;
 const ADA_PENANDA_WAKTU = /\b(tanggal|tgl)\b|\b(senin|selasa|rabu|kamis|jumat|jum'at|sabtu|minggu|pekan)\b|\b\d{1,2}\s*(jan|feb|mar|apr|mei|jun|jul|agu|sep|okt|nov|des)[a-z]*\b|\b\d{1,2}\s*[\/-]\s*\d{1,2}\b|\b\d+\s*(hari|hr)\b|\b(sampai|s\/d|selama|mulai)\b/i;
 
 function deteksiCepat(t) {
+  if (/\?|\b(apakah|libur|acara|sembuh|sudah\s+bisa|sudah\s+masuk|sudah\s+sehat)\b/i.test(t)) return null;
   if (ADA_LABEL_NAMA.test(t) || t.length > 300) return null;
   if (ADA_PENANDA_WAKTU.test(t)) return null;
   if (KONTEKS_TIDAK_HARI_INI.test(t)) return null;
@@ -1968,7 +1972,7 @@ async function cobaPemulihanGemini() {
 
 async function prosesPesan({ pesan, dari, target, anak, kunci, payload }) {
   // Deteksi cepat tetap didahulukan. Pesan yang sudah jelas tidak masuk antrean AI.
-  const cepat = adaNamaAsing(pesan, anak) ? null : deteksiCepat(pesan);
+  const cepat = (K().dariGrup || adaNamaAsing(pesan, anak)) ? null : deteksiCepat(pesan);
   if (cepat) {
     let pilih = [];
     if (anak.length === 1) pilih = anak;
