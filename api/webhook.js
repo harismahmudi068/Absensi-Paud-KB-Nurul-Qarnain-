@@ -12,6 +12,7 @@
 
 const crypto = require('crypto');
 const { analisisPesan, ujiKoneksiGemini } = require('./_AI');
+const { analisisPesanGuru, cocokkanSiswa } = require('./_AIGuru');
 const { terjemahkanBalasan } = require('./_AITerjemah');
 
 // ============================================================
@@ -1095,6 +1096,173 @@ function getTargetBalasan(b) {
 // Jika kolom kelas_id tidak ada di tabel siswa, sistem tetap jalan (libur khusus kelas diabaikan).
 let SISWA_PUNYA_KELAS_ID = null;
 
+
+
+// ============================================================
+// JALUR WHATSAPP GURU — AI hanya menghasilkan JSON.
+// Webhook tetap memvalidasi identitas/nama/tanggal dan menjadi satu-satunya penulis database.
+// ============================================================
+async function cariGuru(dari) {
+  const anggota = await sb('keanggotaan?sekolah_id=eq.' + Number(K().sekolahId) +
+    '&aktif=eq.true&role=eq.guru&select=profil_id');
+  const ids = [...new Set((anggota || []).map(x => String(x.profil_id || '')).filter(x => RE_UUID.test(x)))];
+  if (!ids.length) return null;
+  const profil = await sb('profil?id=in.(' + ids.join(',') + ')&aktif=eq.true&select=id,nama,no_wa');
+  const n = normDevice(dari);
+  return (profil || []).find(x => normDevice(x.no_wa) === n) || null;
+}
+
+async function catatBalasanGuru(target, hasil) {
+  try {
+    const c = K();
+    if (!c.sekolahId || !c.pengirim) return;
+    await sb('kirim_log', {
+      method:'POST', prefer:'return=minimal',
+      body:{
+        sekolah_id:c.sekolahId,batch_id:crypto.randomUUID(),jenis:'balasan',
+        judul:'Balasan perintah absensi guru',label:'Balasan WhatsApp Guru',
+        nomor:String(c.pengirim).replace(/\\D/g,'').slice(0,20) || '-',
+        fonnte_id:hasil.id,status:hasil.ok?'terjadwal':'gagal',
+        error:hasil.ok?null:hasil.error
+      }
+    });
+  } catch(e) { console.error('Catat balasan guru gagal:',e.message || e); }
+}
+
+async function kirimBalasanGuru(target, teks) {
+  const hasil = await kirimFonnteRinci(target,bungkusBalasan([String(teks || '')]));
+  if (hasil.ok) await tandaiPesanDibalas();
+  await catatBalasanGuru(target,hasil);
+  return hasil.ok;
+}
+
+function pesanDariSistem(b) {
+  if (!b || typeof b !== 'object') return false;
+  const keys=['fromMe','from_me','isFromMe','is_from_me','isMe','is_me','outgoing'];
+  return keys.some(k=>b[k]===true||String(b[k]||'').toLowerCase()==='true'||String(b[k]||'')==='1');
+}
+
+async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target}) {
+  const sid=Number(K().sekolahId),hariIni=tanggal();
+  if(tanggalAbsensi.length!==1||tanggalAbsensi[0]!==hariIni) {
+    await catatPesan(dari,pesan,'Perintah hadir/terlambat ditolak: hanya dapat mencatat tanggal hari ini',true);
+    await kirimBalasanGuru(target,'Untuk status *hadir* atau *terlambat*, sistem hanya dapat mencatat tanggal hari ini. Absensi belum diubah.');
+    return;
+  }
+  const ada=await sb('absensi?sekolah_id=eq.'+sid+'&siswa_id=eq.'+Number(siswa.id)+
+    '&tanggal=in.('+tanggalAbsensi.join(',')+')&select=tanggal,status');
+  if((ada||[]).some(x=>x.status==='libur')) {
+    await catatPesan(dari,pesan,'Tidak diubah: tanggal siswa sudah tercatat libur',true);
+    await kirimBalasanGuru(target,'Tanggal hari ini untuk *'+siswa.nama+'* sudah tercatat *libur*. Absensi tidak diubah.');
+    return;
+  }
+  const sekarang=new Date().toISOString();
+  await sb('absensi?on_conflict=siswa_id,tanggal',{
+    method:'POST',
+    body:[{
+      sekolah_id:sid,siswa_id:Number(siswa.id),tanggal:tanggalAbsensi[0],status,
+      cara:'whatsapp',jam_datang:null,
+      catatan:('Dicatat oleh guru melalui WhatsApp: '+String(pesan||'')).slice(0,200),
+      diubah:sekarang,diubah_oleh:null
+    }],
+    prefer:'resolution=merge-duplicates,return=minimal'
+  });
+  await catatPesan(dari,pesan,status+': '+siswa.nama+' ['+tanggalAbsensi[0]+'] dicatat oleh guru',false);
+  await kirimBalasanGuru(target,'Absensi berhasil disimpan.\\n\\n👧 *Nama:* '+siswa.nama+
+    '\\n📅 *Tanggal:* '+formatTanggal(tanggalAbsensi[0])+
+    '\\n✅ *Status:* *'+(status==='hadir'?'HADIR':'TERLAMBAT')+'*');
+}
+
+async function prosesPesanGuru({pesan,dari,target,guru}) {
+  const sid=Number(K().sekolahId);
+  const siswaSekolah=await sb('siswa?sekolah_id=eq.'+sid+'&aktif=eq.true&select=id,nama,nama_panggilan,kelas_id');
+  const statusGangguan=await bacaStatusGangguanAI();
+  if(['perlu_manual','perlu_developer'].includes(statusGangguan.status_gangguan)) {
+    await catatPesan(dari,pesan,'Perintah guru belum diproses: AI sekolah sedang dalam mode manual',true);
+    await kirimBalasanGuru(target,'Layanan AI sekolah sedang dalam mode manual. Absensi belum diubah. Silakan catat sementara melalui aplikasi.');
+    return;
+  }
+
+  let hasilAI;
+  try {
+    hasilAI=await analisisPesanGuru({
+      pesan,tanggalHariIni:tanggal(),kunciAi:await ambilKunciAiRotasi(),
+      pengamanGemini,catatPemakaian:catatPemakaianAI
+    });
+    await pulihkanStatusGangguanAI().catch(e=>console.error('Pemulihan status AI Guru gagal:',e.message));
+    if(hasilAI.gangguanApiKeys&&hasilAI.gangguanApiKeys.length)
+      await notifikasiGangguanKeyDeveloper(hasilAI.gangguanApiKeys,dari,guru.nama||'Guru').catch(()=>{});
+  } catch(e) {
+    console.error('AI Guru gagal:',e);
+    const masalah=(e.attempts||[]).filter(x=>x.perluNotifikasi);
+    if(masalah.length) await notifikasiGangguanKeyDeveloper(masalah,dari,guru.nama||'Guru').catch(()=>{});
+    await catatPesan(dari,pesan,'AI Guru gagal menganalisis pesan; absensi tidak diubah',true);
+    await kirimBalasanGuru(target,e.isGeminiBusy
+      ? 'Layanan AI sedang sibuk. Absensi belum diubah. Silakan kirim ulang beberapa saat lagi.'
+      : 'Maaf, pesan belum dapat diproses karena layanan AI mengalami kendala. Absensi belum diubah. Silakan coba kembali.');
+    return;
+  }
+
+  if(hasilAI.intent!=='absensi') {
+    await catatPesan(dari,pesan,hasilAI.intent==='bukan_absensi'?'Pesan guru bukan perintah absensi':'Maksud perintah absensi belum jelas',true);
+    await kirimBalasanGuru(target,'Saya belum menemukan perintah absensi yang jelas. Silakan sebutkan nama siswa dan status *hadir, terlambat, izin,* atau *sakit*. Absensi belum diubah.');
+    return;
+  }
+  if(!hasilAI.student_name||!['hadir','terlambat','izin','sakit'].includes(hasilAI.status)||hasilAI.confidence<0.55) {
+    await catatPesan(dari,pesan,'Perintah absensi perlu diperjelas: nama atau status belum cukup jelas',true);
+    await kirimBalasanGuru(target,'Mohon perjelas nama siswa dan status absensinya (*hadir, terlambat, izin,* atau *sakit*). Belum ada perubahan yang disimpan.');
+    return;
+  }
+
+  const cocok=cocokkanSiswa(hasilAI.student_name,siswaSekolah||[]);
+  if(cocok.status!=='cocok') {
+    const kandidat=(cocok.kandidat||[]).map(x=>x.nama).filter(Boolean);
+    await catatPesan(dari,pesan,cocok.status==='ambigu'?'Nama siswa ambigu: '+hasilAI.student_name:'Nama siswa tidak ditemukan: '+hasilAI.student_name,true);
+    const rincian=kandidat.length?'\\n\\nNama yang paling mendekati:\\n'+kandidat.map(x=>'• '+x).join('\\n'):'';
+    await kirimBalasanGuru(target,(cocok.status==='ambigu'
+      ? 'Ada beberapa siswa dengan nama yang mirip. Mohon kirim ulang menggunakan nama lengkap agar tidak salah mencatat.'
+      : 'Nama *'+hasilAI.student_name+'* belum cocok dengan data siswa aktif di sekolah ini. Mohon periksa ejaan atau gunakan nama lengkap.')+rincian+'\\n\\nAbsensi belum diubah.');
+    return;
+  }
+
+  const siswa=cocok.siswa;
+  K().namaAnak=siswa.nama;
+  const rencana=await buatRencana(hasilAI.status,hasilAI.waktu,[siswa]);
+  if(!rencana.ok) {
+    await catatPesan(dari,pesan,'Perintah guru ditolak: '+rencana.alasan,true);
+    await kirimBalasanGuru(target,'Tanggal atau durasi pada pesan belum dapat dipastikan ('+rencana.alasan+'). Absensi belum diubah. Mohon periksa tanggalnya.');
+    return;
+  }
+  const perSiswa=rencana.untuk(siswa.kelas_id);
+  const tanggalAbsensi=(perSiswa&&perSiswa.tanggal||[]).slice().sort();
+  if(!tanggalAbsensi.length) {
+    await catatPesan(dari,pesan,'Tidak dicatat: tanggal yang dimaksud merupakan hari libur',true);
+    await kirimBalasanGuru(target,'Tanggal yang dimaksud merupakan hari libur untuk *'+siswa.nama+'*. Tidak ada perubahan absensi.');
+    return;
+  }
+
+  if(hasilAI.status==='hadir'||hasilAI.status==='terlambat') {
+    await simpanHadirGuru({siswa,status:hasilAI.status,tanggalAbsensi,pesan,dari,target});
+    return;
+  }
+
+  // Izin/sakit menggunakan jalur simpan dan kalender sekolah yang sudah dipakai Webhook wali.
+  const hasilSimpan=await simpan(dari,pesan,[siswa],hasilAI.status,pesan,rencana);
+  if(hasilSimpan.notifikasi&&Array.isArray(hasilSimpan.notifikasi.laporan)) {
+    for(const laporan of hasilSimpan.notifikasi.laporan) {
+      try {
+        await require('./_lib').catatPengingatIzinSakit({
+          sekolahId:hasilSimpan.notifikasi.sekolahId,siswaId:laporan.siswaId,
+          status:laporan.status,sumber:'WhatsApp Guru',tanggal:laporan.tanggal,
+          laporanDiubah:laporan.laporanDiubah,tanggalTindakLanjut:laporan.tanggalTindakLanjut
+        });
+      } catch(e) { console.error('Gagal membuat pengingat izin/sakit dari guru:',e.message||e); }
+    }
+  }
+  const balasan=String(hasilSimpan.balasan||'Perintah absensi telah diproses.').replace(/Bunda/g,'Bapak/Ibu Guru');
+  await kirimBalasanGuru(target,balasan);
+}
+
 async function cariAnak(dari) {
   const ambil = async kolom => sb(`wali?sekolah_id=eq.${K().sekolahId}&no_wa=eq.${encodeURIComponent(dari)}&select=id,no_wa,siswa_wali(siswa(${kolom}))`);
   let wali;
@@ -1476,6 +1644,30 @@ async function proses(b) {
   const groupId = getGroupId(b);
   const dari = getPengirim(b);
   const target = getTargetBalasan(b);
+
+  // Abaikan echo pesan keluar. Jalur guru hanya untuk chat pribadi dari nomor guru aktif.
+  if (!groupId && !pesanDariSistem(b) && dari) {
+    const guru = await cariGuru(dari);
+    if (guru) {
+      const ctxGuru = K();
+      ctxGuru.tokenFonnte = pilihToken(b, '');
+      ctxGuru.pengirim = dari;
+      ctxGuru.dariGrup = false;
+      const replayGuru = b.__ai_retry_replay === true;
+      const kunciGuru = replayGuru ? String(b.__ai_dedup_key || kunciDuplikat(dari,pesan)) : kunciDuplikat(dari,pesan);
+      if (!replayGuru && !(await klaimPesan(kunciGuru))) {
+        console.log('Pesan WhatsApp guru duplikat diabaikan');
+        return;
+      }
+      try {
+        await prosesPesanGuru({pesan,dari,target,guru});
+      } catch(e) {
+        if (!replayGuru) await lepasKlaim(kunciGuru);
+        throw e;
+      }
+      return;
+    }
+  }
 
   // 1. Jika pesan berasal dari grup, hanya grup yang terdaftar di sekolah ini yang boleh masuk.
   const ctx = K();
