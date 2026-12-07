@@ -1645,10 +1645,16 @@ async function proses(b) {
   const dari = getPengirim(b);
   const target = getTargetBalasan(b);
 
-  // Abaikan echo pesan keluar. Jalur guru hanya untuk chat pribadi dari nomor guru aktif.
-  if (!groupId && !pesanDariSistem(b) && dari) {
+  // Kenali nomor guru aktif sebelum jalur wali murid, termasuk saat guru menulis di grup.
+  // Pesan pribadi guru diproses khusus oleh AI Guru; pesan guru di grup diabaikan.
+  // Dengan urutan ini, nomor guru tidak mungkin jatuh ke jalur laporan wali murid.
+  if (!pesanDariSistem(b) && dari) {
     const guru = await cariGuru(dari);
     if (guru) {
+      if (groupId) {
+        console.log('Pesan guru dari grup diabaikan; AI Guru hanya menerima chat pribadi');
+        return;
+      }
       const ctxGuru = K();
       ctxGuru.tokenFonnte = pilihToken(b, '');
       ctxGuru.pengirim = dari;
