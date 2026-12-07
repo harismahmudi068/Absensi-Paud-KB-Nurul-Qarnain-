@@ -5,8 +5,8 @@ function catToggle(id){if(catBuka.has(id))catBuka.delete(id);else catBuka.add(id
 function catIsi(id,el){if(!draft||!draft[id])return;draft[id].cat=el.value;draft[id].ketik=true;const t=document.getElementById('ct'+id);if(t)t.classList.toggle('isi',!!el.value.trim())}
 function namaPencatatAbsensi(r){
  if(!r)return 'Belum tersedia';
- if(r.oleh){const g=(S.guru||[]).find(x=>String(x.id)===String(r.oleh));return g?g.nama:'Petugas sekolah';}
  const c=String(r.cara||'').toLowerCase();
+ if(r.oleh){const g=(S.guru||[]).find(x=>String(x.id)===String(r.oleh)),nama=g?g.nama:'Petugas sekolah';return c==='whatsapp'?nama+' - WhatsApp':nama;}
  if(c==='whatsapp')return 'Wali murid · WhatsApp';
  if(c==='dashboard siswa')return 'Orang tua · Portal';
  if(c==='otomatis')return 'Sistem otomatis';
@@ -42,7 +42,7 @@ function clr(id){delete draft[id];segarkanKartuAbsensi(id)}
 async function muatRowsSiswa(ids,a,b){const hasil=[];for(let i=0;i<ids.length;i+=200){const part=ids.slice(i,i+200);let from=0;for(;;){const d=await dbq(db.from('absensi').select('siswa_id,tanggal,status,cara,catatan,jam_datang,diubah,diubah_oleh').in('siswa_id',part).gte('tanggal',a).lte('tanggal',b).order('id').range(from,from+999));for(const r of d)hasil.push(r);if(d.length<1000)break;from+=1000}}return hasil}
 function saveAtt(){if(saveBusy)return false;saveBusy=true;saveBusyUI(true);const p=guard(async()=>{const before=A(attDate),ups=[],del=[],now=new Date().toISOString(),rentang={};let akhir=attDate,bentrok=0;
  const terlindungi=st=>['hadir','terlambat','libur'].includes(low(st||''));
- Object.keys(draft).forEach(id=>{const d=draft[id],b=before[id],multi=['Izin','Sakit'].includes(d.st);if(!b||b.st!==d.st||b.cara!==d.cara||(b.cat||'')!==(d.cat||'')){if(!(multi&&b&&terlindungi(b.st)))ups.push({siswa_id:+id,tanggal:attDate,status:low(d.st),cara:d.cara,catatan:(d.cat||'').trim()||null,jam_datang:d.iso||null,diubah:now,diubah_oleh:me})}});
+ Object.keys(draft).forEach(id=>{const d=draft[id],b=before[id],multi=['Izin','Sakit'].includes(d.st);if(!b||b.st!==d.st||b.cara!==d.cara||(b.cat||'')!==(d.cat||'')){if(!(multi&&b&&terlindungi(b.st)))ups.push({siswa_id:+id,tanggal:attDate,status:low(d.st),cara:d.cara==='whatsapp'?'manual':d.cara,catatan:(d.cat||'').trim()||null,jam_datang:d.iso||null,diubah:now,diubah_oleh:me})}});
  Object.keys(before).forEach(id=>{if(!draft[id])del.push(+id)});
  for(const [id,d] of Object.entries(draft)){if(!['Izin','Sakit'].includes(d.st))continue;if(!(Number(d.hariAktif)>0))continue;const siswa=siswaById(+id);if(!siswa)continue;const hari=Number(d.hariAktif);rentang[id]={status:d.st,kelas:siswa.kelas,hari};let hitung=0,tgl=attDate,langkah=0;while(hitung<hari&&langkah<180){if(!isLibur(tgl,siswa.kelas)){hitung++;akhir=tgl>akhir?tgl:akhir}tgl=tglTambah(tgl,1);langkah++}}
  /* tidak ada perubahan sama sekali: selesai tanpa menghubungi server */
