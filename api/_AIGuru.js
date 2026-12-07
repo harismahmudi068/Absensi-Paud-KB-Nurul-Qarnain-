@@ -209,20 +209,64 @@ function cocokToken(a,b) {
 function cocokkanSiswa(nama,daftar) {
   const query=tokensNama(nama);
   if(!query.length) return {status:'tidak_ditemukan',kandidat:[]};
-  const hasil=[];
-  for(const siswa of (daftar||[])) {
-    const namaTokens=[...tokensNama(siswa.nama),...tokensNama(siswa.nama_panggilan)];
-    if(!namaTokens.length) continue;
-    const nilai=[];let semua=true;
-    for(const q of query) {
-      let terbaik={ok:false,score:0};
-      for(const t of namaTokens) {const c=cocokToken(q,t);if(c.score>terbaik.score) terbaik=c;}
-      if(!terbaik.ok){semua=false;break;}
-      nilai.push(terbaik.score);
+
+  const normalisasiLengkap=value=>tokensNama(value).join(' ');
+  const namaDicari=normalisasiLengkap(nama);
+  const siswaAktif=daftar||[];
+
+  // Nama lengkap yang sama persis harus menang sebelum pencocokan fuzzy.
+  const tepat=siswaAktif.filter(s=>{
+    const namaUtama=normalisasiLengkap(s.nama);
+    const panggilan=normalisasiLengkap(s.nama_panggilan);
+    return namaDicari&&(namaDicari===namaUtama||namaDicari===panggilan);
+  });
+  if(tepat.length===1)
+    return {status:'cocok',siswa:tepat[0],score:1,kandidat:tepat};
+  if(tepat.length>1)
+    return {status:'ambigu',kandidat:tepat.slice(0,3)};
+
+  // Setiap kata pencarian wajib dipasangkan dengan kata yang berbeda.
+  // Ini mencegah satu kata nama dipakai berulang, misalnya:
+  // "Mahendra Mahendra" keliru dianggap cocok dengan "Ibrahim Mahendra".
+  function skorNama(queryTokens,namaTokens) {
+    if(!queryTokens.length||queryTokens.length>namaTokens.length) return null;
+    const pilihan=queryTokens.map(q=>namaTokens.map((t,index)=>{
+      const hasil=cocokToken(q,t);
+      return hasil.ok?{index,score:hasil.score}:null;
+    }).filter(Boolean).sort((a,b)=>b.score-a.score));
+    if(pilihan.some(x=>!x.length)) return null;
+
+    // Dahulukan kata yang paling sulit dicocokkan agar hasil penugasan stabil.
+    const urutan=pilihan.map((opsi,index)=>({opsi,index}))
+      .sort((a,b)=>a.opsi.length-b.opsi.length);
+    let terbaik=0;
+    function cari(pos,dipakai,total) {
+      if(pos===urutan.length) {
+        terbaik=Math.max(terbaik,total/urutan.length);
+        return;
+      }
+      const item=urutan[pos];
+      for(const opsi of item.opsi) {
+        if(dipakai.has(opsi.index)) continue;
+        dipakai.add(opsi.index);
+        cari(pos+1,dipakai,total+opsi.score);
+        dipakai.delete(opsi.index);
+      }
     }
-    if(!semua) continue;
-    const score=nilai.reduce((a,b)=>a+b,0)/nilai.length;
-    if(score>=0.58) hasil.push({siswa,score});
+    cari(0,new Set(),0);
+    return terbaik||null;
+  }
+
+  const hasil=[];
+  for(const siswa of siswaAktif) {
+    const variasi=[tokensNama(siswa.nama),tokensNama(siswa.nama_panggilan)]
+      .filter(x=>x.length);
+    let score=null;
+    for(const tokens of variasi) {
+      const nilai=skorNama(query,tokens);
+      if(nilai!==null&&(score===null||nilai>score)) score=nilai;
+    }
+    if(score!==null&&score>=0.58) hasil.push({siswa,score});
   }
   hasil.sort((a,b)=>b.score-a.score);
   if(!hasil.length) return {status:'tidak_ditemukan',kandidat:[]};
