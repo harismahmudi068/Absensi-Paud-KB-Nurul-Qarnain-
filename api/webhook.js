@@ -1153,6 +1153,35 @@ function pesanDariSistem(b) {
   return keys.some(k=>b[k]===true||String(b[k]||'').toLowerCase()==='true'||String(b[k]||'')==='1');
 }
 
+async function balasanSuksesGuru(target,{siswa,status,tanggalAbsensi}) {
+  const sid=Number(K().sekolahId);
+  let namaKelas='-';
+  try {
+    const kelas=await sb('kelas?sekolah_id=eq.'+sid+'&id=eq.'+Number(siswa.kelas_id)+'&select=nama');
+    if(Array.isArray(kelas)&&kelas[0]?.nama) namaKelas=kelas[0].nama;
+  } catch(e) {
+    console.error('Gagal mengambil nama kelas untuk balasan staf:',e.message||e);
+  }
+  const jk=String(siswa.jenis_kelamin||'').trim().toLowerCase();
+  const ikon=/^(p|perempuan|wanita|female)$/.test(jk)||jk.includes('perempuan')?'👧':'👦';
+  const labelStatus=LABEL_STATUS[status]||String(status||'').toUpperCase();
+  const tanggalTeks=[...new Set(tanggalAbsensi||[])].sort().map(t=>{
+    return formatTanggal(t)+(t===tanggal()?' (hari ini)':'');
+  }).join('; ');
+  const isi=[
+    'Terimakasih, Bapak/Ibu Guru. Laporan ananda :',
+    '',
+    ikon+' *Anak: '+(siswa.nama||siswa.nama_panggilan||'-')+'*',
+    '🏫 *Kelas: '+namaKelas+'*',
+    '✅ *Status: '+labelStatus+'*',
+    '📅 *'+tanggalTeks+'*',
+    '',
+    'sudah kami terima dan catat. 📝',
+    'Semoga sehat selalu. 🤲'
+  ].join('\\n');
+  await kirimBalasanGuru(target,isi);
+}
+
 async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target,guru}) {
   const sid=Number(K().sekolahId),hariIni=tanggal();
   if(tanggalAbsensi.length!==1||tanggalAbsensi[0]!==hariIni) {
@@ -1179,14 +1208,12 @@ async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target,gu
     prefer:'resolution=merge-duplicates,return=minimal'
   });
   await catatPesan(dari,pesan,status+': '+siswa.nama+' ['+tanggalAbsensi[0]+'] dicatat oleh staf sekolah',false);
-  await kirimBalasanGuru(target,'Absensi berhasil disimpan.\n\n👧 *Nama:* '+siswa.nama+
-    '\n📅 *Tanggal:* '+formatTanggal(tanggalAbsensi[0])+
-    '\n✅ *Status:* *'+(status==='hadir'?'HADIR':'TERLAMBAT')+'*');
+  await balasanSuksesGuru(target,{siswa,status,tanggalAbsensi});
 }
 
 async function prosesPesanGuru({pesan,dari,target,guru}) {
   const sid=Number(K().sekolahId);
-  const siswaSekolah=await sb('siswa?sekolah_id=eq.'+sid+'&aktif=eq.true&select=id,nama,nama_panggilan,kelas_id');
+  const siswaSekolah=await sb('siswa?sekolah_id=eq.'+sid+'&aktif=eq.true&select=id,nama,nama_panggilan,kelas_id,jenis_kelamin');
   const statusGangguan=await bacaStatusGangguanAI();
   if(['perlu_manual','perlu_developer'].includes(statusGangguan.status_gangguan)) {
     await catatPesan(dari,pesan,'Perintah staf belum diproses: AI sekolah sedang dalam mode manual',true);
@@ -1270,7 +1297,15 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
       } catch(e) { console.error('Gagal membuat pengingat izin/sakit dari guru:',e.message||e); }
     }
   }
-  const balasan=String(hasilSimpan.balasan||'Perintah absensi telah diproses.').replace(/Bunda/g,'Bapak/Ibu Guru');
+  const laporanBerhasil=hasilSimpan.notifikasi?.laporan||[];
+  if(laporanBerhasil.length) {
+    const tanggalTersimpan=[...new Set(laporanBerhasil.flatMap(x=>x.tanggal||[]))].sort();
+    await balasanSuksesGuru(target,{siswa,status:hasilAI.status,tanggalAbsensi:tanggalTersimpan});
+    return;
+  }
+  // Jika tidak ada data yang benar-benar tersimpan (mis. tanggal libur atau sudah
+  // terlindungi oleh status hadir/terlambat), pertahankan penjelasan hasil yang akurat.
+  const balasan=String(hasilSimpan.balasan||'Perintah absensi belum mengubah data.').replace(/Bunda/g,'Bapak/Ibu Guru');
   await kirimBalasanGuru(target,balasan);
 }
 
