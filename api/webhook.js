@@ -1164,27 +1164,39 @@ async function balasanSuksesGuru(target,{siswa,status,tanggalAbsensi}) {
   }
   const jk=String(siswa.jenis_kelamin||'').trim().toLowerCase();
   const ikon=/^(p|perempuan|wanita|female)$/.test(jk)||jk.includes('perempuan')?'👧':'👦';
-  const labelStatus=LABEL_STATUS[status]||String(status||'').toUpperCase();
-  const daftarTanggal=[...new Set(tanggalAbsensi||[])].sort().map(t=>{
-    return formatTanggal(t)+(t===tanggal()?' (hari ini)':'');
-  });
+  const daftarTanggal=[...new Set(tanggalAbsensi||[])].sort().map(t=>formatTanggal(t));
+  const labelDasar=LABEL_STATUS[status]||String(status||'').toUpperCase();
+  const labelStatus=status==='sakit'
+    ? labelDasar+' ('+daftarTanggal.length+' hari sekolah)'
+    : labelDasar;
+  const ikonStatus={hadir:'✅',terlambat:'⏳',sakit:'🤒',izin:'✉️'}[status]||'✅';
   const barisTanggal=daftarTanggal.length>1
-    ? ['📅 *Tanggal:*',...daftarTanggal.map((t,i)=>(i+1)+'. '+t)]
-    : ['📅 *'+(daftarTanggal[0]||'-')+'*'];
+    ? ['📅 Tanggal:',...daftarTanggal.map(t=>'• '+t)]
+    : ['📅 Tanggal: '+(daftarTanggal[0]||'-')];
+  let ucapan;
+  if(status==='hadir') {
+    ucapan='Terima kasih, Bapak/Ibu Guru. Absensinya sudah masuk. Kami sangat menghargai ketelatenan Bapak/Ibu. 🌷';
+  } else if(status==='terlambat') {
+    ucapan='Terima kasih, Bapak/Ibu Guru, sudah mencatatnya dengan teliti. Bantuan Bapak/Ibu sangat berarti. 😊';
+  } else if(status==='sakit') {
+    ucapan='Terima kasih atas perhatian Bapak/Ibu Guru. Absensinya sudah tercatat. Semoga ananda lekas sembuh, dan Bapak/Ibu Guru pun sehat selalu. 🤲';
+  } else {
+    ucapan='Terima kasih, Bapak/Ibu Guru, sudah meluangkan waktu mengabarkannya. Izinnya sudah tercatat. Semoga hari Bapak/Ibu lancar. 🌸';
+  }
   const isi=[
-    'Terimakasih, Bapak/Ibu Guru. Laporan ananda :',
+    'Assalamu’alaikum warahmatullahi wabarakatuh.',
     '',
-    ikon+' *Anak: '+(siswa.nama||siswa.nama_panggilan||'-')+'*',
-    '🏫 *Kelas: '+namaKelas+'*',
-    '✅ *Status: '+labelStatus+'*',
+    ikon+' Nama: *'+(siswa.nama||siswa.nama_panggilan||'-')+'*',
+    '🏫 Kelas: *'+namaKelas+'*',
+    ikonStatus+' Status: *'+labelStatus+'*',
     ...barisTanggal,
     '',
-    'sudah kami terima dan catat. 📝',
-    'Semoga sehat selalu. 🤲'
+    ucapan,
+    '',
+    'Wassalamu’alaikum warahmatullahi wabarakatuh.'
   ].join('\n');
   await kirimBalasanGuru(target,isi);
 }
-
 async function simpanHadirGuru({siswa,status,tanggalAbsensi,pesan,dari,target,guru}) {
   const sid=Number(K().sekolahId),hariIni=tanggal();
   if(tanggalAbsensi.length!==1||tanggalAbsensi[0]!==hariIni) {
