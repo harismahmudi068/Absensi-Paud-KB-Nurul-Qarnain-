@@ -1178,7 +1178,7 @@ async function balasanSuksesGuru(target,{siswa,status,tanggalAbsensi}) {
     '',
     'sudah kami terima dan catat. 📝',
     'Semoga sehat selalu. 🤲'
-  ].join('\\n');
+  ].join('\n');
   await kirimBalasanGuru(target,isi);
 }
 
