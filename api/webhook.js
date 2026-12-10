@@ -1165,16 +1165,19 @@ async function balasanSuksesGuru(target,{siswa,status,tanggalAbsensi}) {
   const jk=String(siswa.jenis_kelamin||'').trim().toLowerCase();
   const ikon=/^(p|perempuan|wanita|female)$/.test(jk)||jk.includes('perempuan')?'👧':'👦';
   const labelStatus=LABEL_STATUS[status]||String(status||'').toUpperCase();
-  const tanggalTeks=[...new Set(tanggalAbsensi||[])].sort().map(t=>{
+  const daftarTanggal=[...new Set(tanggalAbsensi||[])].sort().map(t=>{
     return formatTanggal(t)+(t===tanggal()?' (hari ini)':'');
-  }).join('; ');
+  });
+  const barisTanggal=daftarTanggal.length>1
+    ? ['📅 *Tanggal:*',...daftarTanggal.map((t,i)=>(i+1)+'. '+t)]
+    : ['📅 *'+(daftarTanggal[0]||'-')+'*'];
   const isi=[
     'Terimakasih, Bapak/Ibu Guru. Laporan ananda :',
     '',
     ikon+' *Anak: '+(siswa.nama||siswa.nama_panggilan||'-')+'*',
     '🏫 *Kelas: '+namaKelas+'*',
     '✅ *Status: '+labelStatus+'*',
-    '📅 *'+tanggalTeks+'*',
+    ...barisTanggal,
     '',
     'sudah kami terima dan catat. 📝',
     'Semoga sehat selalu. 🤲'
