@@ -16,7 +16,7 @@ android {
         applicationId = "id.absensi1486.scanner"
         minSdk = 23
         targetSdk = 35
-        versionCode = 2
+        versionCode = (System.getenv("ANDROID_VERSION_CODE") ?: "2000").toInt()
         versionName = System.getenv("ANDROID_VERSION_NAME") ?: "0.2.0"
     }
 
