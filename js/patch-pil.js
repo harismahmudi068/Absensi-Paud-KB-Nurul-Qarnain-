@@ -15,6 +15,9 @@ jadwal()})();
 
 /* Panel diagnostik Background Sync: menetap sampai ditutup pengguna. */
 document.addEventListener('DOMContentLoaded',function(){
+ function simpanKoneksi(jenis,sumber){return new Promise(function(ok){try{const o=indexedDB.open('scan_latar',1);o.onupgradeneeded=function(){if(!o.result.objectStoreNames.contains('kv'))o.result.createObjectStore('kv')};o.onerror=function(){ok(false)};o.onsuccess=function(){const d=o.result;try{const t=d.transaction('kv','readwrite'),st=t.objectStore('kv'),r=st.get('riwayat_koneksi');r.onsuccess=function(){const a=Array.isArray(r.result)?r.result:[];a.push({jenis:jenis,sumber:sumber,at:Date.now()});st.put(a.slice(-30),'riwayat_koneksi')};t.oncomplete=function(){d.close();ok(true)};t.onerror=t.onabort=function(){d.close();ok(false)}}catch(e){d.close();ok(false)}}}catch(e){ok(false)}})}
+ window.addEventListener('offline',function(){simpanKoneksi('internet_terputus','halaman_aplikasi')});
+ window.addEventListener('online',function(){simpanKoneksi('internet_tersambung','halaman_aplikasi')});
  function baca(k){return new Promise(function(ok){
   try{const o=indexedDB.open('scan_latar',1);o.onupgradeneeded=function(){if(!o.result.objectStoreNames.contains('kv'))o.result.createObjectStore('kv')};o.onerror=function(){ok(null)};o.onsuccess=function(){const d=o.result;try{const r=d.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=function(){ok(r.result||null);d.close()};r.onerror=function(){d.close();ok(null)}}catch(e){d.close();ok(null)}}}catch(e){ok(null)}
  })}
@@ -29,10 +32,10 @@ document.addEventListener('DOMContentLoaded',function(){
  function waktu(v){try{return new Date(v).toLocaleString('id-ID')}catch(e){return '-'}}
  async function muat(){
   isi.textContent='Memeriksa catatan…';
-  const d=await baca('diag'),hal=await baca('diag_page'),data=await baca('data');
+  const d=await baca('diag'),hal=await baca('diag_page'),data=await baca('data'),net=await baca('riwayat_koneksi');
   let tags='tidak dapat diperiksa';
   try{const reg=await navigator.serviceWorker.getRegistration();if(reg&&reg.sync&&typeof reg.sync.getTags==='function'){const a=await reg.sync.getTags();tags=a.includes('kirim-scan')?'Masih menunggu':'Tidak ada tag menunggu / tidak didukung'}}catch(e){}
-  isi.textContent=(hal?'Proses aplikasi: '+String(hal.status||'').replace(/_/g,' ')+'\nWaktu: '+waktu(hal.at)+'\nDetail: '+String(hal.detail||'-')+'\n':'Proses aplikasi: belum ada catatan.\n')+(d?'Service Worker: '+String(d.status||'tidak diketahui').replace(/_/g,' ')+'\nWaktu: '+waktu(d.at)+'\nDetail: '+String(d.detail||'-')+'\n':'Service Worker: belum menerima pekerjaan.\n')+'Status pendaftaran antrean: '+tags+'\nJumlah baris snapshot saat ini: '+(data&&Array.isArray(data.rows)?data.rows.length:0);
+  isi.textContent=(hal?'Proses aplikasi: '+String(hal.status||'').replace(/_/g,' ')+'\nWaktu: '+waktu(hal.at)+'\nDetail: '+String(hal.detail||'-')+'\n':'Proses aplikasi: belum ada catatan.\n')+(d?'Service Worker: '+String(d.status||'tidak diketahui').replace(/_/g,' ')+'\nWaktu: '+waktu(d.at)+'\nDetail: '+String(d.detail||'-')+'\n':'Service Worker: belum menerima pekerjaan.\n')+'Status pendaftaran antrean: '+tags+'\nJumlah baris snapshot saat ini: '+(data&&Array.isArray(data.rows)?data.rows.length:0)+'\nRiwayat koneksi (terbaru):\n'+(Array.isArray(net)&&net.length?net.slice(-8).reverse().map(function(x){return String(x.jenis).replace(/_/g,' ')+' — '+waktu(x.at)+' ('+x.sumber+')'}).join('\n'):'Belum ada perubahan koneksi tercatat.');
  }
  perbarui.addEventListener('click',muat);tutup.addEventListener('click',function(){box.remove()});
  document.body.appendChild(box);setTimeout(muat,700);
