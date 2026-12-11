@@ -1,26 +1,37 @@
 # Absensi 1486 Scanner — Android prototype
 
-Proyek Android native awal untuk membungkus tampilan scanner Absensi 1486 dalam WebView. APK debug dibangun melalui GitHub Actions sehingga pengelola dapat mengunduhnya dari HP Android tanpa Android Studio.
+Proyek Android awal untuk membungkus scanner Absensi 1486 dalam WebView. Build dilakukan melalui GitHub Actions.
 
-## Status saat ini
+## Status dan batasan
 
-- Kerangka aplikasi Android/Kotlin tersedia.
-- Izin kamera dan akses kamera WebView disiapkan.
-- WebView diarahkan ke deployment preview, bukan URL produksi.
-- Dependensi WorkManager sudah disiapkan.
-- Workflow GitHub Actions menghasilkan APK debug sebagai artifact.
+- APK saat ini masih prototype WebView yang diarahkan ke deployment preview.
+- Fitur antrean scan offline native dan sinkronisasi WorkManager belum selesai.
+- Jangan gunakan APK ini untuk absensi operasional sampai antrean native selesai diuji.
+- Pemeriksaan versi otomatis dirancang berjalan maksimal sekali per 24 jam. Jika ada rilis baru, aplikasi menampilkan konfirmasi, mengunduh APK, lalu meminta Android membuka pemasang.
+- Android tetap meminta persetujuan pengguna untuk memasang pembaruan. Instalasi diam-diam tidak dijanjikan.
+- Pembaruan mempertahankan data aplikasi hanya jika package ID dan kunci tanda tangan sama.
 
-**Penting:** tahap ini belum merupakan scanner offline-first yang selesai. Worker belum mengirim antrean, dan data scan belum dipindahkan ke database lokal native. Jangan gunakan APK prototype ini untuk absensi operasional.
+## Penandatanganan dan pembaruan
+
+Workflow `Release Android APK` memerlukan empat GitHub Actions Secrets:
+
+- `ANDROID_KEYSTORE_BASE64`: isi file keystore dalam format Base64.
+- `ANDROID_STORE_PASSWORD`: password keystore.
+- `ANDROID_KEY_ALIAS`: alias kunci.
+- `ANDROID_KEY_PASSWORD`: password kunci.
+
+Jangan mengganti atau kehilangan keystore setelah APK rilis pertama dibagikan. Semua versi berikutnya wajib memakai keystore yang sama. Jangan mengirim password atau file keystore melalui commit repository.
+
+Setelah secrets disiapkan, jalankan workflow **Release Android APK** dengan versi, atau buat tag `vX.Y.Z`. Workflow membuat GitHub Release dengan asset bernama `absensi-1486-scanner.apk`.
+
+## Build debug
+
+Workflow **Build APK Scanner** tetap menghasilkan APK debug untuk pengujian. APK debug memiliki application ID berbeda (`id.absensi1486.scanner.debug`) dan bukan jalur pembaruan untuk APK release.
 
 ## Tahap integrasi berikutnya
 
-1. Audit penuh alur QR dari `js/scan-proses.js`, model data siswa, sekolah aktif, dan RPC `scan_absen`.
-2. Tentukan kontrak JavaScript bridge yang memindahkan setiap scan ke antrean lokal native secara atomik.
-3. Tambahkan penyimpanan antrean lokal yang tahan proses aplikasi ditutup/restart.
-4. Tambahkan Worker WorkManager dengan constraint jaringan, retry/backoff, token sesi yang aman, batch, dan idempotensi.
-5. Pastikan hanya hasil server definitif yang menandai antrean terkirim.
-6. Uji konflik, duplikasi, perubahan akun/sekolah, dan pemulihan setelah restart sebelum APK dipakai.
-
-## Build
-
-Jalankan workflow **Build APK Scanner** dari tab Actions. Hasilnya tersedia sebagai artifact `absensi-1486-scanner-debug`.
+1. Audit alur QR dari `js/scan-proses.js`, data siswa, sekolah aktif, dan RPC `scan_absen`.
+2. Tambahkan JavaScript bridge untuk menyimpan setiap scan ke antrean lokal native.
+3. Tambahkan database lokal dan WorkManager untuk retry/sinkronisasi.
+4. Pastikan idempotensi dan hanya tandai terkirim setelah konfirmasi server.
+5. Uji offline, restart, pergantian akun/sekolah, dan duplikasi.
