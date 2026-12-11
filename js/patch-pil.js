@@ -79,7 +79,9 @@ document.addEventListener('DOMContentLoaded',function(){
  }
  const tulisAsli=aqTulis;
  aqTulis=function(a){const ok=tulisAsli(a);if(ok)salin();return ok};
- document.addEventListener('visibilitychange',salin);\n window.addEventListener('online',salin);\n window.addEventListener('pageshow',salin);
+ document.addEventListener('visibilitychange',salin);
+ window.addEventListener('online',salin);
+ window.addEventListener('pageshow',salin);
  db.auth.onAuthStateChange(function(){salin()});
  setTimeout(salin,6000);
  setTimeout(tampilkanDiagnostik,3500);
