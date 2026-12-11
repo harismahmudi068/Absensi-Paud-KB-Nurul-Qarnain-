@@ -63,7 +63,7 @@ document.addEventListener('DOMContentLoaded',function(){
    const bodyAsli=p.body;p.body={p_baris:sisa};
    try{
     const res=await dbqLama(p);
-    (res||[]).forEach(function(x,i){if(x&&sisa[i]&&PASTI.includes(x.hasil))h[kunci(sek,sisa[i])]=x});
+    (res||[]).forEach(function(x,i){if(x&&sisa[i]&&PASTI.includes(x.hasil))h[kunci(sek,sisa[i])]=Object.assign({},x,{_asal_sinkronisasi:'aplikasi',_asal_waktu:Date.now()})});
     try{await idb('readwrite',function(st){return st.put(h,'hasil')})}catch(e){}
     return sudah.concat(res||[]);
    }finally{p.body=bodyAsli}
