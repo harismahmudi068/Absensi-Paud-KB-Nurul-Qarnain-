@@ -145,7 +145,8 @@ jadwal()})();
   const area=document.createElement('div');area.id='diag-koneksi-baru';area.style.cssText='border-top:1px solid #5d9b83;margin-top:10px;padding-top:10px';
   const info=document.createElement('div');info.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px';
   const btn=document.createElement('button');btn.type='button';btn.textContent='Daftarkan uji (saat offline)';btn.style.cssText='border:0;border-radius:8px;padding:8px 10px;background:#d7eee3;color:#123;font-weight:700';
-  area.append(info,btn);panel.appendChild(area);
+  const salin=document.createElement('button');salin.type='button';salin.textContent='Salin hasil uji';salin.style.cssText='border:1px solid #9bb9ad;border-radius:8px;padding:8px 10px;background:transparent;color:#fff;font-weight:700;margin-left:6px';
+  area.append(info,btn,salin);panel.appendChild(area);
   async function perbarui(){
    const pg=await baca('diag_koneksi_page'),sw=await baca('diag_koneksi_sw');
    let reg=null,tags=[],sync='tidak tersedia',aktif='tidak ditemukan';
@@ -167,6 +168,7 @@ jadwal()})();
    await perbarui();
   }
   btn.addEventListener('click',daftarkan);
+  salin.addEventListener('click',function(){const teks='Diagnostik koneksi dan Background Sync\\n'+info.textContent; if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(teks).then(function(){salin.textContent='Tersalin'}).catch(function(){salin.textContent='Gagal menyalin'})}else{salin.textContent='Gunakan tangkapan layar'}});
   window.addEventListener('offline',async function(){await catat('diag_koneksi_page','halaman_offline','Event offline diterima halaman.');await daftarkan()});
   window.addEventListener('online',async function(){
    await catat('diag_koneksi_page','halaman_online','Event online diterima halaman; memeriksa fetch jaringan.');
