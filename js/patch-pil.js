@@ -65,9 +65,22 @@ document.addEventListener('DOMContentLoaded',function(){
   if(rows.length){const reg=await navigator.serviceWorker.ready;if(!reg.sync||typeof reg.sync.register!=='function'){try{if(typeof toast==='function')toast('Browser ini tidak mendukung Background Sync. Scan tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(e){}return}await reg.sync.register('kirim-scan')}
  }
  function salin(){salinJanji=salinJanji.catch(function(){}).then(cermin).catch(function(e){try{if(typeof toast==='function'&&aqJumlah()>0)toast('Pendaftaran sinkronisasi latar gagal: '+String(e&&e.message||e)+'. Antrean tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(x){}});return salinJanji}
+ async function tampilkanDiagnostik(){
+  try{
+   const d=await idb('readonly',function(st){return st.get('diag')});
+   const reg=await navigator.serviceWorker.getRegistration();
+   let tags=[];try{if(reg&&reg.sync&&typeof reg.sync.getTags==='function')tags=await reg.sync.getTags()}catch(e){}
+   const menunggu=tags.indexOf('kirim-scan')>=0?'ya':'tidak / tidak didukung';
+   if(!d){if(typeof toast==='function'&&aqJumlah()>0)toast('Diagnostik latar: belum ada catatan dari Service Worker. Tag antrean menunggu: '+menunggu+'.',false);return}
+   const waktu=new Date(d.at||Date.now()).toLocaleString('id-ID');
+   const status=String(d.status||'tidak diketahui').replace(/_/g,' ');
+   if(typeof toast==='function')toast('Diagnostik latar terakhir: '+status+'. '+String(d.detail||'')+' ('+waktu+'). Tag menunggu: '+menunggu+'.',false);
+  }catch(e){}
+ }
  const tulisAsli=aqTulis;
  aqTulis=function(a){const ok=tulisAsli(a);if(ok)salin();return ok};
  document.addEventListener('visibilitychange',salin);\n window.addEventListener('online',salin);\n window.addEventListener('pageshow',salin);
  db.auth.onAuthStateChange(function(){salin()});
  setTimeout(salin,6000);
+ setTimeout(tampilkanDiagnostik,3500);
 });
