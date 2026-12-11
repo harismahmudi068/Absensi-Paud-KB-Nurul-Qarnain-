@@ -105,11 +105,28 @@ async function kirimScan() {
       await catatScan('token_kedaluwarsa', 'Token pada snapshot sudah kedaluwarsa atau hampir kedaluwarsa');
       throw new Error('Sesi Supabase kedaluwarsa; menunggu pembaruan sesi dari aplikasi');
     }
+
+    let hasilLokalAwal = 0;
+    let hasilServerBaru = 0;
+    const awal = (await idbScan('readonly', (s) => s.get('hasil'))) || {};
+    d.rows.forEach((b) => {
+      if (awal[kunciScan(b.sek, b.row)]) hasilLokalAwal++;
+    });
+
     for (;;) {
       const h = (await idbScan('readonly', (s) => s.get('hasil'))) || {};
       const bagian = d.rows.filter((b) => !h[kunciScan(b.sek, b.row)]).slice(0, 50);
-      if (!bagian.length) { await catatScan('terkirim', 'Semua baris antrean sudah memiliki hasil definitif'); return; }
-      await catatScan('mengirim', 'Mengirim batch ' + bagian.length + ' baris');
+      if (!bagian.length) {
+        let status = 'selesai_dari_server';
+        if (hasilServerBaru === 0) status = 'selesai_dari_cache_lokal';
+        else if (hasilLokalAwal > 0) status = 'selesai_campuran_cache_dan_server';
+        await catatScan(status,
+          'Total baris=' + d.rows.length +
+          '; sudah ada hasil lokal sebelum proses=' + hasilLokalAwal +
+          '; mendapat hasil definitif dari respons server pada proses ini=' + hasilServerBaru + '.');
+        return;
+      }
+      await catatScan('mengirim', 'Mengirim ' + bagian.length + ' baris ke Supabase');
       let r;
       try {
         r = await fetch(d.url + '/rest/v1/rpc/scan_absen', {
@@ -143,7 +160,11 @@ async function kirimScan() {
       bagian.forEach((b, i) => {
         if (res[i] && PASTI.includes(res[i].hasil)) { h[kunciScan(b.sek, b.row)] = res[i]; n++; }
       });
-      if (n) await idbScan('readwrite', (s) => s.put(h, 'hasil'));
+      if (n) {
+        await idbScan('readwrite', (s) => s.put(h, 'hasil'));
+        hasilServerBaru += n;
+        await catatScan('hasil_server_diterima', 'Respons Supabase memberikan ' + n + ' hasil definitif dari ' + bagian.length + ' baris yang dikirim.');
+      }
       if (n !== bagian.length) {
         await catatScan('hasil_belum_lengkap', n + ' dari ' + bagian.length + ' hasil definitif');
         throw new Error('Sebagian hasil scan belum definitif; Background Sync perlu mencoba lagi');
@@ -151,6 +172,7 @@ async function kirimScan() {
     }
   });
 }
+
 self.addEventListener('sync', (e) => {
   if (e.tag === 'kirim-scan') e.waitUntil((async () => {
     try { await kirimScan(); }
