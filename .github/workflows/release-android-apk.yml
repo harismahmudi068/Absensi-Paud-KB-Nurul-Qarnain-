@@ -1,0 +1,83 @@
+name: Release Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: "Versi rilis, contoh 0.2.0"
+        required: true
+        default: "0.2.0"
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validasi secret penandatanganan
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_B64" || (echo "::error::Secret ANDROID_KEYSTORE_BASE64 belum diisi"; exit 1)
+          test -n "$KEYSTORE_PASSWORD" || (echo "::error::Secret ANDROID_STORE_PASSWORD belum diisi"; exit 1)
+          test -n "$KEY_ALIAS" || (echo "::error::Secret ANDROID_KEY_ALIAS belum diisi"; exit 1)
+          test -n "$KEY_PASSWORD" || (echo "::error::Secret ANDROID_KEY_PASSWORD belum diisi"; exit 1)
+
+      - name: Set up JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Siapkan kunci tanda tangan
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/absensi-release.jks"
+          test -s "$RUNNER_TEMP/absensi-release.jks"
+          keytool -list -keystore "$RUNNER_TEMP/absensi-release.jks" -storepass "${{ secrets.ANDROID_STORE_PASSWORD }}"
+
+      - name: Tentukan versi
+        id: version
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION="${{ inputs.version_name }}"
+          fi
+          echo "name=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK release bertanda tangan
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/absensi-release.jks
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: gradle -p android assembleRelease
+
+      - name: Siapkan nama APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk absensi-1486-scanner.apk
+
+      - name: Buat GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.version.outputs.name }}
+          name: Absensi 1486 Scanner v${{ steps.version.outputs.name }}
+          generate_release_notes: true
+          files: absensi-1486-scanner.apk
