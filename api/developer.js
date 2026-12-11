@@ -710,23 +710,18 @@ module.exports = async (req, res) => {
       if (sekolahId !== null && (!Number.isInteger(sekolahId) || sekolahId <= 0))
         throw new Error('Sekolah tidak valid');
 
-      const validTanggal = (v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(String(v));
-      const dari = String(b.tanggal_dari || '');
-      const sampai = String(b.tanggal_sampai || '');
-      if (!validTanggal(dari) || !validTanggal(sampai))
+      const tanggal = String(b.tanggal || '');
+      if (tanggal && !/^\d{4}-\d{2}-\d{2}$/.test(tanggal))
         throw new Error('Format tanggal riwayat tidak valid');
-      if (dari && sampai && dari > sampai)
-        throw new Error('Tanggal awal tidak boleh melewati tanggal akhir');
 
       const sumberValid = ['', 'scan', 'whatsapp', 'Dashboard Siswa', 'manual', 'otomatis'];
       const sumber = String(b.sumber || '');
       if (!sumberValid.includes(sumber))
         throw new Error('Filter sumber tidak valid');
 
-      let q = '/rest/v1/riwayat_absensi?select=id,sekolah_id,siswa_id,siswa_nama,tanggal,status_sebelum,status_sesudah,jam_datang_sebelum,jam_datang_sesudah,cara_sebelum,cara_sesudah,pencatat_id,pencatat_nama,sumber,jenis_event,waktu&order=waktu.desc&limit=101&offset=' + offset;
+      let q = '/rest/v1/riwayat_absensi?select=id,sekolah_id,siswa_id,siswa_nama,tanggal,status_sebelum,status_sesudah,jam_datang_sebelum,jam_datang_sesudah,cara_sebelum,cara_sesudah,pencatat_id,pencatat_nama,sumber,jenis_event,waktu&order=tanggal.desc,waktu.desc&limit=101&offset=' + offset;
       if (sekolahId !== null) q += '&sekolah_id=eq.' + sekolahId;
-      if (dari) q += '&tanggal=gte.' + encodeURIComponent(dari);
-      if (sampai) q += '&tanggal=lte.' + encodeURIComponent(sampai);
+      if (tanggal) q += '&tanggal=eq.' + encodeURIComponent(tanggal);
       if (sumber) q += '&sumber=eq.' + encodeURIComponent(sumber);
 
       const cari = teks(b.cari, 80).replace(/[,*()%]/g, '').trim();
