@@ -13,6 +13,32 @@ window.addEventListener('resize',penuh);
 document.addEventListener('click',function(){clearTimeout(tk);tk=setTimeout(penuh,150)},true);
 jadwal()})();
 
+/* Panel diagnostik Background Sync: menetap sampai ditutup pengguna. */
+document.addEventListener('DOMContentLoaded',function(){
+ function baca(k){return new Promise(function(ok){
+  try{const o=indexedDB.open('scan_latar',1);o.onerror=function(){ok(null)};o.onsuccess=function(){const d=o.result;try{const r=d.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=function(){ok(r.result||null);d.close()};r.onerror=function(){d.close();ok(null)}}catch(e){d.close();ok(null)}}}catch(e){ok(null)}
+ })}
+ const box=document.createElement('section');box.id='diag-scan-latar';
+ box.style.cssText='position:fixed;z-index:99999;left:12px;right:12px;bottom:12px;max-width:560px;margin:auto;background:#102b25;color:#fff;border:1px solid #5d9b83;border-radius:14px;padding:14px;box-shadow:0 5px 24px #0006;font:13px/1.45 system-ui,sans-serif;max-height:48vh;overflow:auto';
+ const judul=document.createElement('div');judul.textContent='Diagnostik Sinkronisasi Latar';judul.style.cssText='font-weight:800;font-size:15px;margin-bottom:8px';
+ const isi=document.createElement('div');isi.textContent='Memuat catatan diagnostik…';isi.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:12px';
+ const aksi=document.createElement('div');aksi.style.cssText='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap';
+ const perbarui=document.createElement('button');perbarui.type='button';perbarui.textContent='Perbarui';perbarui.style.cssText='border:0;border-radius:8px;padding:8px 13px;background:#d7eee3;color:#123;font-weight:700';
+ const tutup=document.createElement('button');tutup.type='button';tutup.textContent='Tutup';tutup.style.cssText='border:1px solid #9bb9ad;border-radius:8px;padding:8px 13px;background:transparent;color:#fff;font-weight:700';
+ aksi.append(perbarui,tutup);box.append(judul,isi,aksi);
+ function waktu(v){try{return new Date(v).toLocaleString('id-ID')}catch(e){return '-'}}
+ async function muat(){
+  isi.textContent='Memeriksa catatan…';
+  const d=await baca('diag'),data=await baca('data');
+  let tags='tidak dapat diperiksa';
+  try{const reg=await navigator.serviceWorker.getRegistration();if(reg&&reg.sync&&typeof reg.sync.getTags==='function'){const a=await reg.sync.getTags();tags=a.includes('kirim-scan')?'Masih menunggu':'Tidak ada tag menunggu / tidak didukung'}}catch(e){}
+  if(!d){isi.textContent='Belum ada catatan dari Service Worker.\nStatus pendaftaran antrean: '+tags+'.\n'+(data?'Snapshot tersedia ('+(Array.isArray(data.rows)?data.rows.length:0)+' baris).':'Snapshot antrean belum tersedia.');return}
+  isi.textContent='Status terakhir: '+String(d.status||'tidak diketahui').replace(/_/g,' ')+'\nWaktu: '+waktu(d.at)+'\nDetail: '+String(d.detail||'-')+'\nStatus pendaftaran antrean: '+tags+'\nJumlah baris snapshot: '+(data&&Array.isArray(data.rows)?data.rows.length:0);
+ }
+ perbarui.addEventListener('click',muat);tutup.addEventListener('click',function(){box.remove()});
+ document.body.appendChild(box);setTimeout(muat,700);
+});
+ 
 /* Salinan antrean scan untuk dikirim service worker (Background Sync) */
 document.addEventListener('DOMContentLoaded',function(){
  if(!('serviceWorker' in navigator)||!navigator.locks||typeof aqTambah!=='function'||typeof aqTulis!=='function')return;
@@ -84,5 +110,5 @@ document.addEventListener('DOMContentLoaded',function(){
  window.addEventListener('pageshow',salin);
  db.auth.onAuthStateChange(function(){salin()});
  setTimeout(salin,6000);
- setTimeout(tampilkanDiagnostik,3500);
+ // Diagnostik ditampilkan melalui panel menetap di atas.
 });
