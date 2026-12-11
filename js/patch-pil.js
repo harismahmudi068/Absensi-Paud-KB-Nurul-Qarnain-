@@ -32,8 +32,7 @@ document.addEventListener('DOMContentLoaded',function(){
   const d=await baca('diag'),hal=await baca('diag_page'),data=await baca('data');
   let tags='tidak dapat diperiksa';
   try{const reg=await navigator.serviceWorker.getRegistration();if(reg&&reg.sync&&typeof reg.sync.getTags==='function'){const a=await reg.sync.getTags();tags=a.includes('kirim-scan')?'Masih menunggu':'Tidak ada tag menunggu / tidak didukung'}}catch(e){}
-  if(!d){isi.textContent='Belum ada catatan dari Service Worker.\nStatus pendaftaran antrean: '+tags+'.\n'+(data?'Snapshot tersedia ('+(Array.isArray(data.rows)?data.rows.length:0)+' baris).':'Snapshot antrean belum tersedia.');return}
-  isi.textContent='Status terakhir: '+String(d.status||'tidak diketahui').replace(/_/g,' ')+'\nWaktu: '+waktu(d.at)+'\nDetail: '+String(d.detail||'-')+'\nStatus pendaftaran antrean: '+tags+'\nJumlah baris snapshot: '+(data&&Array.isArray(data.rows)?data.rows.length:0);
+  isi.textContent=(hal?'Proses aplikasi: '+String(hal.status||'').replace(/_/g,' ')+'\nWaktu: '+waktu(hal.at)+'\nDetail: '+String(hal.detail||'-')+'\n':'Proses aplikasi: belum ada catatan.\n')+(d?'Service Worker: '+String(d.status||'tidak diketahui').replace(/_/g,' ')+'\nWaktu: '+waktu(d.at)+'\nDetail: '+String(d.detail||'-')+'\n':'Service Worker: belum menerima pekerjaan.\n')+'Status pendaftaran antrean: '+tags+'\nJumlah baris snapshot saat ini: '+(data&&Array.isArray(data.rows)?data.rows.length:0);
  }
  perbarui.addEventListener('click',muat);tutup.addEventListener('click',function(){box.remove()});
  document.body.appendChild(box);setTimeout(muat,700);
@@ -48,7 +47,8 @@ document.addEventListener('DOMContentLoaded',function(){
   o.onerror=function(){gagal(o.error)};
   o.onsuccess=function(){const d=o.result,t=d.transaction('kv',mode),r=kerja(t.objectStore('kv'));
    t.oncomplete=function(){d.close();ok(r&&r.result)};t.onerror=t.onabort=function(){d.close();gagal(t.error)}}})}
- const PASTI=['dicatat','sudah_tercatat','nonaktif','tidak_ditemukan'];\n async function catatHalaman(status,detail){try{await idb('readwrite',function(st){return st.put({status:status,detail:String(detail||''),at:Date.now()},'diag_page')})}catch(e){}}
+ const PASTI=['dicatat','sudah_tercatat','nonaktif','tidak_ditemukan'];
+ async function catatHalaman(status,detail){try{await idb('readwrite',function(st){return st.put({status:status,detail:String(detail||''),at:Date.now()},'diag_page')})}catch(e){}}
  const kunci=function(sek,r){return[sek,r.siswa_id,r.tanggal,r.jam_datang].join('|')};
  const dbqLama=dbq;
  dbq=function(p){
