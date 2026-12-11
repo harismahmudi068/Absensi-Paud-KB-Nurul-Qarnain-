@@ -64,8 +64,8 @@ self.addEventListener('pushsubscriptionchange', (e) => {
   })());
 });
 
-/* ---------- antrean scan: dikirim di latar saat aplikasi tidak sedang tampil ----------
-   Hanya memakai SALINAN antrean (IndexedDB). Antrean asli tetap di aplikasi. */
+/* ---------- antrean scan: dikirim di latar ----------
+   Memakai SALINAN antrean (IndexedDB). Antrean asli tetap di aplikasi. Jawaban server dicatat di 'hasil'. */
 function idbScan(mode, kerja) {
   return new Promise((ok, gagal) => {
     const o = indexedDB.open('scan_latar', 1);
@@ -79,32 +79,33 @@ function idbScan(mode, kerja) {
   });
 }
 
+const PASTI = ['dicatat', 'sudah_tercatat', 'nonaktif', 'tidak_ditemukan'];
+const kunciScan = (sek, r) => [sek, r.siswa_id, r.tanggal, r.jam_datang].join('|');
+
 async function kirimScan() {
-  const jendela = await self.clients.matchAll({ type: 'window' });
-  // aplikasi sedang tampil: biarkan aplikasi yang mengirim, coba lagi nanti
-  if (jendela.some((c) => c.visibilityState === 'visible')) throw new Error('aplikasi aktif');
   const d = await idbScan('readonly', (s) => s.get('data'));
-  if (!d || !d.rows.length || Date.now() > d.exp - 10000) return; // sesi habis: tunggu aplikasi dibuka
-  for (let i = 0; i < d.rows.length; i += 50) {
-    const bagian = d.rows.slice(i, i + 50);
-    const r = await fetch(d.url + '/rest/v1/rpc/scan_absen', {
-      method: 'POST',
-      headers: { apikey: d.key, Authorization: 'Bearer ' + d.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ p_baris: bagian.map((b) => b.row) })
-    });
-    if (r.status === 401 || r.status === 403) return;
-    if (!r.ok) throw new Error('server ' + r.status);
-    const hasil = await r.json();
-    const beres = [];
-    bagian.forEach((b, n) => {
-      const h = hasil[n];
-      if (h && (h.hasil === 'dicatat' || (h.hasil === 'sudah_tercatat' && Date.parse(h.jam_datang) === Date.parse(b.row.jam_datang)))) {
-        beres.push([b.sek, b.row.siswa_id, b.row.tanggal, b.row.jam_datang].join('|'));
-      }
-    });
-    const lama = (await idbScan('readonly', (s) => s.get('terkirim'))) || [];
-    await idbScan('readwrite', (s) => s.put(lama.concat(beres), 'terkirim'));
-  }
+  if (!d || !d.rows.length || Date.now() > d.exp - 10000) return; // sesi habis: data tetap, tunggu aplikasi dibuka
+  // kunci yang sama dipakai halaman, jadi tidak pernah mengirim bersamaan
+  await navigator.locks.request('kirim-scan', async () => {
+    for (;;) {
+      const h = (await idbScan('readonly', (s) => s.get('hasil'))) || {};
+      const bagian = d.rows.filter((b) => !h[kunciScan(b.sek, b.row)]).slice(0, 50);
+      if (!bagian.length) return;
+      const r = await fetch(d.url + '/rest/v1/rpc/scan_absen', {
+        method: 'POST',
+        signal: AbortSignal.timeout(10000),
+        headers: { apikey: d.key, Authorization: 'Bearer ' + d.token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ p_baris: bagian.map((b) => b.row) })
+      });
+      if (r.status === 401 || r.status === 403) return;
+      if (!r.ok) throw new Error('server ' + r.status);
+      const res = await r.json();
+      let n = 0;
+      bagian.forEach((b, i) => { if (res[i] && PASTI.includes(res[i].hasil)) { h[kunciScan(b.sek, b.row)] = res[i]; n++; } });
+      await idbScan('readwrite', (s) => s.put(h, 'hasil'));
+      if (!n) return;
+    }
+  });
 }
 
 self.addEventListener('sync', (e) => {
