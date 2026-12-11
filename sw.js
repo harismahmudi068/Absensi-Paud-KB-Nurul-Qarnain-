@@ -73,41 +73,43 @@ function idbScan(mode, kerja) {
     o.onerror = () => gagal(o.error);
     o.onsuccess = () => {
       const d = o.result, t = d.transaction('kv', mode), r = kerja(t.objectStore('kv'));
-      t.oncomplete = () => { d.close(); ok(r.result); };
+      t.oncomplete = () => { d.close(); ok(r && r.result); };
       t.onerror = t.onabort = () => { d.close(); gagal(t.error); };
     };
   });
 }
-
 const PASTI = ['dicatat', 'sudah_tercatat', 'nonaktif', 'tidak_ditemukan'];
 const kunciScan = (sek, r) => [sek, r.siswa_id, r.tanggal, r.jam_datang].join('|');
-
 async function kirimScan() {
-  const d = await idbScan('readonly', (s) => s.get('data'));
-  if (!d || !d.rows.length || Date.now() > d.exp - 10000) return; // sesi habis: data tetap, tunggu aplikasi dibuka
-  // kunci yang sama dipakai halaman, jadi tidak pernah mengirim bersamaan
-  await navigator.locks.request('kirim-scan', async () => {
+  if (!self.navigator.locks) throw new Error('Web Locks tidak tersedia untuk sinkronisasi scan');
+  await self.navigator.locks.request('kirim-scan', async () => {
+    /* Snapshot dibaca setelah lock diperoleh agar tidak memakai antrean lama. */
+    const d = await idbScan('readonly', (s) => s.get('data'));
+    if (!d || !Array.isArray(d.rows) || !d.rows.length) return;
+    if (!d.exp || Date.now() > d.exp - 10000) throw new Error('Sesi Supabase kedaluwarsa; menunggu pembaruan sesi dari aplikasi');
     for (;;) {
       const h = (await idbScan('readonly', (s) => s.get('hasil'))) || {};
       const bagian = d.rows.filter((b) => !h[kunciScan(b.sek, b.row)]).slice(0, 50);
       if (!bagian.length) return;
       const r = await fetch(d.url + '/rest/v1/rpc/scan_absen', {
         method: 'POST',
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(15000),
         headers: { apikey: d.key, Authorization: 'Bearer ' + d.token, 'Content-Type': 'application/json' },
         body: JSON.stringify({ p_baris: bagian.map((b) => b.row) })
       });
-      if (r.status === 401 || r.status === 403) return;
+      if (r.status === 401 || r.status === 403) throw new Error('Sesi Supabase ditolak (' + r.status + '); menunggu pembaruan sesi');
       if (!r.ok) throw new Error('server ' + r.status);
       const res = await r.json();
+      if (!Array.isArray(res)) throw new Error('Respons scan tidak berbentuk array');
       let n = 0;
-      bagian.forEach((b, i) => { if (res[i] && PASTI.includes(res[i].hasil)) { h[kunciScan(b.sek, b.row)] = res[i]; n++; } });
-      await idbScan('readwrite', (s) => s.put(h, 'hasil'));
-      if (!n) return;
+      bagian.forEach((b, i) => {
+        if (res[i] && PASTI.includes(res[i].hasil)) { h[kunciScan(b.sek, b.row)] = res[i]; n++; }
+      });
+      if (n) await idbScan('readwrite', (s) => s.put(h, 'hasil'));
+      if (n !== bagian.length) throw new Error('Sebagian hasil scan belum definitif; Background Sync perlu mencoba lagi');
     }
   });
 }
-
 self.addEventListener('sync', (e) => {
   if (e.tag === 'kirim-scan') e.waitUntil(kirimScan());
 });
