@@ -16,7 +16,7 @@ jadwal()})();
 /* Panel diagnostik Background Sync: menetap sampai ditutup pengguna. */
 document.addEventListener('DOMContentLoaded',function(){
  function baca(k){return new Promise(function(ok){
-  try{const o=indexedDB.open('scan_latar',1);o.onerror=function(){ok(null)};o.onsuccess=function(){const d=o.result;try{const r=d.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=function(){ok(r.result||null);d.close()};r.onerror=function(){d.close();ok(null)}}catch(e){d.close();ok(null)}}}catch(e){ok(null)}
+  try{const o=indexedDB.open('scan_latar',1);o.onupgradeneeded=function(){if(!o.result.objectStoreNames.contains('kv'))o.result.createObjectStore('kv')};o.onerror=function(){ok(null)};o.onsuccess=function(){const d=o.result;try{const r=d.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=function(){ok(r.result||null);d.close()};r.onerror=function(){d.close();ok(null)}}catch(e){d.close();ok(null)}}}catch(e){ok(null)}
  })}
  const box=document.createElement('section');box.id='diag-scan-latar';
  box.style.cssText='position:fixed;z-index:99999;left:12px;right:12px;bottom:12px;max-width:560px;margin:auto;background:#102b25;color:#fff;border:1px solid #5d9b83;border-radius:14px;padding:14px;box-shadow:0 5px 24px #0006;font:13px/1.45 system-ui,sans-serif;max-height:48vh;overflow:auto';
