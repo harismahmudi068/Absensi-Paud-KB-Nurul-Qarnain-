@@ -87,43 +87,59 @@ jadwal()})();
   }catch(e){}
  }
 
- /* Panel diagnosis sementara: hanya membaca catatan lokal dari IndexedDB. */
+ /* Panel diagnosis otomatis dengan tombol salin. */
  async function bacaDiag(k){try{return await idb('readonly',function(st){return st.get(k)})}catch(e){return null}}
  function buatPanel(){
   if(document.getElementById('diag-antrean-panel'))return;
   const wrap=document.createElement('div');wrap.id='diag-antrean-panel';
-  wrap.style.cssText='position:fixed;z-index:9999;right:10px;bottom:12px;width:min(390px,calc(100vw - 20px));font:12px system-ui;color:#183126;';
+  wrap.style.cssText='position:fixed;z-index:9999;right:10px;bottom:12px;width:min(410px,calc(100vw - 20px));font:12px system-ui;color:#183126;';
   const toggle=document.createElement('button');toggle.type='button';toggle.textContent='🧪 Diagnosis antrean';toggle.style.cssText='border:0;border-radius:22px;padding:10px 14px;background:#14532d;color:white;font-weight:700;box-shadow:0 2px 12px #0003;float:right;';
-  const box=document.createElement('div');box.style.cssText='display:none;clear:both;margin-bottom:8px;background:#fff;border:1px solid #b8c9bd;border-radius:12px;box-shadow:0 3px 18px #0003;padding:10px;max-height:55vh;overflow:auto;';
+  const box=document.createElement('div');box.style.cssText='display:none;clear:both;margin-bottom:8px;background:#fff;border:1px solid #b8c9bd;border-radius:12px;box-shadow:0 3px 18px #0003;padding:10px;max-height:58vh;overflow:auto;';
   const head=document.createElement('div');head.style.cssText='display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;font-weight:800';head.textContent='Diagnosis koneksi & antrean';
-  const actions=document.createElement('div');actions.style.cssText='display:flex;gap:6px';
-  const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Perbarui';refresh.style.cssText='border:0;border-radius:7px;padding:6px 9px;background:#e5eee8;color:#183126;font-weight:700';
-  const close=document.createElement('button');close.type='button';close.textContent='Tutup';close.style.cssText=refresh.style.cssText;
-  actions.append(refresh,close);head.append(actions);
+  const actions=document.createElement('div');actions.style.cssText='display:flex;gap:6px;flex-shrink:0';
+  const copy=document.createElement('button');copy.type='button';copy.textContent='Salin Diagnosis';copy.style.cssText='border:0;border-radius:7px;padding:6px 9px;background:#14532d;color:white;font-weight:700';
+  const close=document.createElement('button');close.type='button';close.textContent='Tutup';close.style.cssText='border:0;border-radius:7px;padding:6px 9px;background:#e5eee8;color:#183126;font-weight:700';
+  actions.append(copy,close);head.append(actions);
+  const status=document.createElement('div');status.style.cssText='padding:8px 10px;border-radius:8px;background:#eef5ef;margin-bottom:8px;font-weight:800';
   const info=document.createElement('pre');info.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:11px/1.5 ui-monospace,monospace;color:#263b30';
-  box.append(head,info);wrap.append(box,toggle);document.body.appendChild(wrap);
+  box.append(head,status,info);wrap.append(box,toggle);document.body.appendChild(wrap);
+  let teksDiagnosis='',memuat=false,timer=null;
   async function muat(){
-   refresh.disabled=true;refresh.textContent='Memuat…';
+   if(memuat||box.style.display==='none')return;memuat=true;
    try{
     const keys=['diag_antrean','log_antrean','diag_page','diag','diag_koneksi_sw'];
     const vals=await Promise.all(keys.map(bacaDiag));
     let tags=[];try{const reg=await navigator.serviceWorker.getRegistration();if(reg&&reg.sync&&reg.sync.getTags)tags=await reg.sync.getTags()}catch(e){}
-    const lines=['Waktu pemeriksaan: '+new Date().toLocaleString('id-ID'),'navigator.onLine: '+navigator.onLine,'document.hidden: '+document.hidden,'Antrean lokal: '+(typeof aqJumlah==='function'?aqJumlah():'tidak tersedia'),'Tag Background Sync kirim-scan: '+(tags.includes('kirim-scan')?'terdaftar':'tidak terdaftar / tidak didukung'),''];
+    const log=Array.isArray(vals[1])?vals[1]:[];
+    const koneksi=log.slice().reverse().find(x=>/^internet_(online|offline)$/.test(String(x.status||'')));
+    const online=koneksi?String(koneksi.status)==='internet_online':navigator.onLine;
+    status.textContent='Koneksi internet: '+(online?'ONLINE':'OFFLINE')+(koneksi?' · '+new Date(koneksi.at).toLocaleString('id-ID'):' · menunggu pemeriksaan pertama');
+    status.style.background=online?'#e7f5e9':'#fff0ed';status.style.color=online?'#166534':'#b42318';
+    const lines=['Waktu panel diperbarui: '+new Date().toLocaleString('id-ID'),'Status hasil uji internet: '+(online?'ONLINE':'OFFLINE'),'navigator.onLine (indikator browser): '+navigator.onLine,'Halaman di latar: '+document.hidden,'Antrean lokal sekolah aktif: '+(typeof aqJumlah==='function'?aqJumlah():'tidak tersedia'),'Tag Background Sync kirim-scan: '+(tags.includes('kirim-scan')?'terdaftar':'tidak terdaftar / tidak didukung'),'','=== Riwayat perubahan koneksi ==='];
+    const riwayat=log.filter(x=>/^internet_(online|offline)$/.test(String(x.status||''))).slice(-30);
+    if(!riwayat.length)lines.push('Belum ada perubahan koneksi yang tercatat.');
+    riwayat.forEach(x=>lines.push(new Date(x.at).toLocaleString('id-ID')+' | '+(x.status==='internet_online'?'ONLINE':'OFFLINE')+(x.detail?' | '+x.detail:'')));
     const labels=['Kejadian antrean terbaru','Riwayat kejadian antrean','Proses salin halaman','Service Worker scan','Uji koneksi Service Worker'];
     keys.forEach((k,i)=>{
-     lines.push('=== '+labels[i]+' ===');
-     const v=vals[i];
-     if(!v){lines.push('Belum ada catatan.','');return}
+     lines.push('','=== '+labels[i]+' ===');const v=vals[i];
+     if(!v){lines.push('Belum ada catatan.');return}
      const arr=Array.isArray(v)?v.slice(-20):[v];
-     arr.forEach(x=>{if(!x)return;lines.push((x.at?new Date(x.at).toLocaleTimeString('id-ID')+' | ':'')+String(x.status||'')+(x.detail?' | '+String(x.detail):''))});
-     lines.push('');
+     arr.forEach(x=>{if(!x)return;lines.push((x.at?new Date(x.at).toLocaleString('id-ID')+' | ':'')+String(x.status||'')+(x.detail?' | '+String(x.detail):''))});
     });
-    info.textContent=lines.join('\n');
-   }catch(e){info.textContent='Gagal membaca diagnosis: '+String(e&&e.message||e)}
-   finally{refresh.disabled=false;refresh.textContent='Perbarui'}
+    teksDiagnosis=lines.join('\n');info.textContent=teksDiagnosis;
+   }catch(e){teksDiagnosis='Gagal membaca diagnosis: '+String(e&&e.message||e);info.textContent=teksDiagnosis}
+   finally{memuat=false}
   }
-  toggle.addEventListener('click',function(){box.style.display=box.style.display==='none'?'block':'none';if(box.style.display==='block')muat()});
-  refresh.addEventListener('click',muat);close.addEventListener('click',function(){box.style.display='none'});
+  async function salinDiagnosis(){
+   await muat();
+   try{
+    if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(teksDiagnosis);
+    else{const ta=document.createElement('textarea');ta.value=teksDiagnosis;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(!ok)throw new Error('Fitur salin tidak diizinkan browser');}
+    copy.textContent='Tersalin ✓';setTimeout(()=>copy.textContent='Salin Diagnosis',1600);
+   }catch(e){copy.textContent='Gagal menyalin';setTimeout(()=>copy.textContent='Salin Diagnosis',1800)}
+  }
+  toggle.addEventListener('click',function(){box.style.display=box.style.display==='none'?'block':'none';if(box.style.display==='block'){muat();if(!timer)timer=setInterval(muat,3000)}else if(timer){clearInterval(timer);timer=null}});
+  copy.addEventListener('click',salinDiagnosis);close.addEventListener('click',function(){box.style.display='none';if(timer){clearInterval(timer);timer=null}});
  }
  setTimeout(buatPanel,1200);
 
