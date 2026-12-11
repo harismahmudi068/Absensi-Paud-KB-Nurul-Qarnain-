@@ -719,7 +719,7 @@ module.exports = async (req, res) => {
       if (!sumberValid.includes(sumber))
         throw new Error('Filter sumber tidak valid');
 
-      let q = '/rest/v1/riwayat_absensi?select=id,sekolah_id,siswa_id,siswa_nama,tanggal,status_sebelum,status_sesudah,jam_datang_sebelum,jam_datang_sesudah,cara_sebelum,cara_sesudah,pencatat_id,pencatat_nama,sumber,jenis_event,waktu&order=tanggal.desc,waktu.desc&limit=101&offset=' + offset;
+      let q = '/rest/v1/riwayat_absensi?select=id,sekolah_id,siswa_id,siswa_nama,tanggal,status_sebelum,status_sesudah,jam_datang_sebelum,jam_datang_sesudah,cara_sebelum,cara_sesudah,pencatat_sebelum_id,pencatat_sebelum_nama,waktu_sebelum,waktu_sesudah,pencatat_id,pencatat_nama,sumber,jenis_event,waktu&order=tanggal.desc,waktu.desc&limit=101&offset=' + offset;
       if (sekolahId !== null) q += '&sekolah_id=eq.' + sekolahId;
       if (tanggal) q += '&tanggal=eq.' + encodeURIComponent(tanggal);
       if (sumber) q += '&sumber=eq.' + encodeURIComponent(sumber);
