@@ -15,43 +15,58 @@ jadwal()})();
 
 /* Salinan antrean scan untuk dikirim service worker (Background Sync) */
 document.addEventListener('DOMContentLoaded',function(){
- if(!('serviceWorker' in navigator)||!('SyncManager' in window)||!navigator.locks||typeof aqTambah!=='function')return;
+ if(!('serviceWorker' in navigator)||!('SyncManager' in window)||!navigator.locks||typeof aqTambah!=='function'||typeof aqTulis!=='function')return;
  function idb(mode,kerja){return new Promise(function(ok,gagal){
   const o=indexedDB.open('scan_latar',1);
   o.onupgradeneeded=function(){o.result.createObjectStore('kv')};
   o.onerror=function(){gagal(o.error)};
   o.onsuccess=function(){const d=o.result,t=d.transaction('kv',mode),r=kerja(t.objectStore('kv'));
-   t.oncomplete=function(){d.close();ok(r.result)};t.onerror=t.onabort=function(){d.close();gagal(t.error)}}})}
-
- /* semua pengiriman halaman ke scan_absen lewat kunci yang sama dengan service worker */
+   t.oncomplete=function(){d.close();ok(r&&r.result)};t.onerror=t.onabort=function(){d.close();gagal(t.error)}}})}
  const PASTI=['dicatat','sudah_tercatat','nonaktif','tidak_ditemukan'];
  const kunci=function(sek,r){return[sek,r.siswa_id,r.tanggal,r.jam_datang].join('|')};
  const dbqLama=dbq;
  dbq=function(p){
-  if(!navigator.locks||!p||!p.url||!p.url.pathname.endsWith('/rpc/scan_absen'))return dbqLama(p);
+  if(!navigator.locks||!p||!p.url||!p.url.pathname||!p.url.pathname.endsWith('/rpc/scan_absen'))return dbqLama(p);
   const sek=SEK;
   return navigator.locks.request('kirim-scan',async function(){
    let h={};try{h=await idb('readonly',function(s){return s.get('hasil')})||{}}catch(e){}
-   const sudah=[],sisa=[];
-   p.body.p_baris.forEach(function(r){const x=h[kunci(sek,r)];if(x)sudah.push(x);else sisa.push(r)});
-   if(!sisa.length)return sudah; /* sudah dikirim: pakai jawaban server yang tersimpan */
-   p.body={p_baris:sisa};
-   let t;const res=await Promise.race([dbqLama(p),new Promise(function(_,j){t=setTimeout(function(){j(new Error('timeout'))},12000)})]).finally(function(){clearTimeout(t)});
-   (res||[]).forEach(function(x,i){if(x&&sisa[i]&&PASTI.includes(x.hasil))h[kunci(sek,sisa[i])]=x});
-   try{const baru=Object.fromEntries(Object.entries(h).slice(-500));await idb('readwrite',function(s){return s.put(baru,'hasil')})}catch(e){}
-   return sudah.concat(res)})};
+   const sudah=[],sisa=[],baris=p.body&&p.body.p_baris;
+   if(!Array.isArray(baris))return dbqLama(p);
+   baris.forEach(function(r){const x=h[kunci(sek,r)];if(x)sudah.push(x);else sisa.push(r)});
+   if(!sisa.length)return sudah;
+   const bodyAsli=p.body;p.body={p_baris:sisa};
+   try{
+    const res=await dbqLama(p);
+    (res||[]).forEach(function(x,i){if(x&&sisa[i]&&PASTI.includes(x.hasil))h[kunci(sek,sisa[i])]=x});
+    try{await idb('readwrite',function(st){return st.put(h,'hasil')})}catch(e){}
+    return sudah.concat(res||[]);
+   }finally{p.body=bodyAsli}
+  })};
 
+ /* Serialisasi cermin agar snapshot lama tidak menimpa snapshot terbaru. */
+ let salinJanji=Promise.resolve();
  async function cermin(){
   if(!me||!SEK)return;
-  const s=(await db.auth.getSession()).data.session;if(!s)return;
+  let sesi=(await db.auth.getSession()).data.session;
+  if(!sesi)return;
+  if(!sesi.expires_at||Number(sesi.expires_at)*1000<Date.now()+60000){
+   const baru=await db.auth.refreshSession();
+   if(baru.error)throw baru.error;
+   sesi=baru.data.session;if(!sesi)return;
+  }
   const rows=aqBaca().filter(function(b){return b&&b.row&&b.sek===SEK}).map(function(b){return{sek:b.sek,row:b.row}});
-  await idb('readwrite',function(k){return k.put({url:URL_SB,key:KEY_SB,token:s.access_token,exp:s.expires_at*1000,rows:rows},'data')});
-  if(rows.length)await(await navigator.serviceWorker.ready).sync.register('kirim-scan')}
- const salin=function(){cermin().catch(function(){})};
- const tambahAsli=aqTambah;
- aqTambah=function(){const r=tambahAsli.apply(this,arguments);salin();return r};
+  await navigator.locks.request('kirim-scan',async function(){
+   const lama=(await idb('readonly',function(st){return st.get('hasil')}))||{},aktif={};
+   rows.forEach(function(b){const key=kunci(b.sek,b.row);if(lama[key])aktif[key]=lama[key]});
+   await idb('readwrite',function(st){return st.put({url:URL_SB,key:KEY_SB,token:sesi.access_token,exp:Number(sesi.expires_at||0)*1000,rows:rows},'data')});
+   await idb('readwrite',function(st){return st.put(aktif,'hasil')});
+  });
+  if(rows.length)await(await navigator.serviceWorker.ready).sync.register('kirim-scan');
+ }
+ function salin(){salinJanji=salinJanji.catch(function(){}).then(cermin).catch(function(){});return salinJanji}
+ const tulisAsli=aqTulis;
+ aqTulis=function(a){const ok=tulisAsli(a);if(ok)salin();return ok};
  document.addEventListener('visibilitychange',salin);
- /* sesi diperbarui atau login lagi: salin token baru dan daftarkan ulang */
- db.auth.onAuthStateChange(function(){setTimeout(salin,1000)});
+ db.auth.onAuthStateChange(function(){salin()});
  setTimeout(salin,6000);
 });
