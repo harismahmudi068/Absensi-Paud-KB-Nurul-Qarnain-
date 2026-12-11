@@ -54,10 +54,11 @@ document.addEventListener('DOMContentLoaded',function(){
    if(baru.error)throw baru.error;
    sesi=baru.data.session;if(!sesi)return;
   }
-  const rows=aqBaca().filter(function(b){return b&&b.row&&b.sek===SEK}).map(function(b){return{sek:b.sek,row:b.row}});
+  const semua=aqBaca().filter(function(b){return b&&b.row&&b.sek});
+  const rows=semua.filter(function(b){return b.sek===SEK}).map(function(b){return{sek:b.sek,row:b.row}});
   await navigator.locks.request('kirim-scan',async function(){
    const lama=(await idb('readonly',function(st){return st.get('hasil')}))||{},aktif={};
-   rows.forEach(function(b){const key=kunci(b.sek,b.row);if(lama[key])aktif[key]=lama[key]});
+   semua.forEach(function(b){const key=kunci(b.sek,b.row);if(lama[key])aktif[key]=lama[key]});
    await idb('readwrite',function(st){return st.put({url:URL_SB,key:KEY_SB,token:sesi.access_token,exp:Number(sesi.expires_at||0)*1000,rows:rows},'data')});
    await idb('readwrite',function(st){return st.put(aktif,'hasil')});
   });
