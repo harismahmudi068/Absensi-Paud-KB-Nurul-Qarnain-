@@ -1,7 +1,7 @@
 /* antrian scan saat internet putus: disimpan di HP lalu dikirim ulang otomatis */
 const AQ_K='antrian_scan';let _aBusy=false;
 /* status jaringan: begitu ketahuan putus, scan langsung ke antrian tanpa menunggu server (secepat saat online) */
-let _netDown=false,_probeB=false;
+let _netDown=false;
 const netMati=()=>navigator.onLine===false||_netDown;
 function netTandai(mati){const sblm=_netDown;_netDown=!!mati;if(sblm&&!_netDown){try{aqKirim()}catch(e){}}}
 const dbqT=(p,ms=3000)=>Promise.race([dbq(p),new Promise((_,j)=>setTimeout(()=>j(new Error('timeout')),ms))]);
@@ -13,9 +13,6 @@ function catatDiagAntrean(status,detail){
  t.oncomplete=()=>d.close();t.onerror=t.onabort=()=>d.close();};
  }catch(e){}
 }
-async function netProbe(){if(!_netDown||_probeB||document.hidden||navigator.onLine===false||!me)return;_probeB=true;catatDiagAntrean('probe_mulai','Uji koneksi Supabase saat antrean dianggap offline.');
- try{await dbqT(db.from('absensi').select('siswa_id').limit(1),2500);catatDiagAntrean('probe_supabase_berhasil','Permintaan baca ringan ke Supabase berhasil.');netTandai(false)}catch(e){catatDiagAntrean('probe_supabase_gagal',String(e&&e.message||e||'gagal'))}finally{_probeB=false}}
-setInterval(netProbe,5000);
 const sementaraErr=e=>{const m=String((e&&(e.message||e.details))||e||''),c=String((e&&(e.code||e.status))||'');return /jwt|expired|not authenticated|unauthorized|auth session|bad gateway|service unavailable|gateway|temporar|overload|too many|rate limit|upstream|unexpected token|<html|is not valid json/i.test(m)||/^(5\d\d|401|408|429|PGRST301)$/.test(c)};
 const jaringanErr=e=>{const m=String((e&&(e.message||e.details))||e||'');return navigator.onLine===false||/failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|offline|ERR_INTERNET|ERR_NETWORK/i.test(m)};
 const aqBaca=()=>{try{const a=JSON.parse(localStorage.getItem(AQ_K)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
@@ -57,7 +54,7 @@ async function aqKirim(){
     try{
      /* 1 permintaan: server mengecek sekaligus menyimpan (yang sudah hadir/terlambat tidak ditimpa).
         Bila ditolak karena data bermasalah, ulangi satu per satu untuk mencari yang bermasalah */
-     const kirim=async arr=>{try{const hasil=await dbqT(db.rpc('scan_absen',{p_baris:arr.map(b=>({siswa_id:b.row.siswa_id,tanggal:b.row.tanggal,status:b.row.status,jam_datang:b.row.jam_datang}))}),10000);catatDiagAntrean('rpc_scan_absen_berhasil','Permintaan RPC selesai. Baris='+arr.length+', hasil='+((hasil||[]).length)+'.');return hasil}catch(e){catatDiagAntrean('rpc_scan_absen_gagal',String(e&&e.message||e||'gagal')+'; kode='+String(e&& (e.code||e.status)||''));throw e}},masalah=new Set();
+     const kirim=async arr=>{try{const hasil=await dbqT(db.rpc('scan_absen',{p_baris:arr.map(b=>({siswa_id:b.row.siswa_id,tanggal:b.row.tanggal,status:b.row.status,jam_datang:b.row.jam_datang}))}),10000);catatDiagAntrean('rpc_scan_absen_berhasil','Permintaan RPC selesai. Baris='+arr.length+', hasil='+((hasil||[]).length)+'.');catatStatusKoneksi(true,'Permintaan absensi ke Supabase berhasil.');return hasil}catch(e){catatDiagAntrean('rpc_scan_absen_gagal',String(e&&e.message||e||'gagal')+'; kode='+String(e&& (e.code||e.status)||''));throw e}},masalah=new Set();
      const olah=(arr,res)=>{const m={};(Array.isArray(res)?res:[]).forEach(r=>{if(r)m[String(r.siswa_id)]=r});const belum=[];
       arr.forEach(b=>{const r=m[String(b.row.siswa_id)],hasil=r&&String(r.hasil||'').toLowerCase();
        if(r&&(hasil==='dicatat'||hasil==='sudah_tercatat')){aqHasil(b,r);selesai.add(kunci(b));ok++}
@@ -67,7 +64,7 @@ async function aqKirim(){
      catch(e){if(jaringanErr(e)||sementaraErr(e))throw e;for(const b of part){if(selesai.has(kunci(b)))continue;try{if(olah([b],await kirim([b])).length)masalah.add(kunci(b))}catch(e2){if(jaringanErr(e2)||sementaraErr(e2))throw e2;sem=true;masalah.add(kunci(b));aqNaik(b)}}}
      part.forEach(b=>{if(!selesai.has(kunci(b))){masalah.add(kunci(b));if(b._gagalTercatat)aqNaik(b)}})
     }catch(e){
-     if(jaringanErr(e)){_netDown=true;catatDiagAntrean('kirim_gagal_jaringan',String(e&&e.message||e||'network error'));break luar}
+     if(jaringanErr(e)){_netDown=true;catatDiagAntrean('kirim_gagal_jaringan',String(e&&e.message||e||'network error'));catatStatusKoneksi(false,'Pengiriman absensi gagal karena jaringan: '+String(e&&e.message||e||'network error'));break luar}
      /* galat server/sesi sementara: scan tetap disimpan di HP dan dicoba lagi nanti (dengan jeda bertahap), tidak dihitung gagal */
      if(sementaraErr(e)){sem=true;try{db.auth.getSession().catch(()=>{})}catch(x){}break luar}
      sem=true;part.forEach(b=>aqNaik(b));break luar}
@@ -82,29 +79,25 @@ async function aqKirim(){
  if(ok&&!scanner&&!usbOn&&!_akhirTunggu)toast(ok+' scan yang tersimpan di HP berhasil dikirim');
  if(buang)toast(buang+' scan tidak bisa disimpan ke server karena anak nonaktif/tidak ditemukan. Lihat rinciannya di ringkasan scan.',false);
  if(scanKoreksi.length&&!scanner&&!usbOn&&!_akhirTunggu){const k=scanKoreksi;scanKoreksi=[];ringkasAkhir([],k,0)}}
-/* Uji internet sungguhan ke origin aplikasi; navigator.onLine hanya menjadi petunjuk awal. */
-let _diagStatusKoneksi=null,_diagProbeBusy=false;
-async function cekKoneksiInternet(){
- if(_diagProbeBusy||document.visibilityState==='prerender')return;
- _diagProbeBusy=true;let online=false,detail='';
- const ctl=typeof AbortController!=='undefined'?new AbortController():null;
- const batas=setTimeout(()=>{if(ctl)ctl.abort()},5000);
- try{
-  const r=await fetch(location.origin+'/?diag-koneksi='+Date.now(),{method:'GET',cache:'no-store',credentials:'same-origin',signal:ctl?ctl.signal:undefined});
-  online=!!r.ok;detail='Uji ke server aplikasi menghasilkan HTTP '+r.status+'.';
- }catch(e){online=false;detail='Uji internet gagal: '+String(e&&e.message||e||'gagal terhubung').slice(0,140)+'.'}
- finally{clearTimeout(batas);_diagProbeBusy=false}
- const status=online?'internet_online':'internet_offline';
- if(_diagStatusKoneksi===null||_diagStatusKoneksi!==online){
-  catatDiagAntrean(status,(_diagStatusKoneksi===null?'Status awal koneksi. ':'Perubahan status koneksi. ')+detail);
-  _diagStatusKoneksi=online;
- }
- if(online){netTandai(false);if(aqJumlah()>0)aqKirim()}
- else{netTandai(true)}
+/* Diagnosis koneksi berbasis kejadian: tidak ada polling atau fetch khusus untuk mengecek internet. */
+let _diagStatusKoneksi=null;
+function catatStatusKoneksi(online,detail){
+ if(_diagStatusKoneksi===online)return;
+ _diagStatusKoneksi=online;
+ catatDiagAntrean(online?'internet_online':'internet_offline',detail|| (online?'Koneksi terdeteksi pulih.':'Koneksi terdeteksi terputus.'));
 }
-window.addEventListener('online',()=>{catatDiagAntrean('event_online','Browser mendeteksi jaringan tersedia; sedang memverifikasi akses internet.');cekKoneksiInternet()});
-window.addEventListener('offline',()=>{catatDiagAntrean('event_offline','Browser mendeteksi jaringan terputus; status internet akan diverifikasi.');cekKoneksiInternet()});
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)cekKoneksiInternet()});
-cekKoneksiInternet();setInterval(cekKoneksiInternet,10000);
-catatDiagAntrean('antrean_diagnosis_aktif','Diagnosis antrean scan aktif; versi sementara.');
-setInterval(aqKirim,15000);
+window.addEventListener('online',()=>{
+ _netDown=false;
+ catatStatusKoneksi(true,'Browser memberi event ONLINE. Internet akan benar-benar terverifikasi saat ada permintaan aplikasi.');
+ catatDiagAntrean('event_online','Browser mendeteksi jaringan tersedia.');
+ if(aqJumlah()>0)aqKirim();
+});
+window.addEventListener('offline',()=>{
+ _netDown=true;
+ catatStatusKoneksi(false,'Browser memberi event OFFLINE.');
+ catatDiagAntrean('event_offline','Browser mendeteksi jaringan terputus.');
+});
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&navigator.onLine&&aqJumlah()>0)aqKirim();
+});
+catatDiagAntrean('antrean_diagnosis_aktif','Diagnosis antrean berbasis kejadian aktif; tanpa pemeriksaan koneksi berkala.');
