@@ -14,7 +14,7 @@ document.addEventListener('click',function(){clearTimeout(tk);tk=setTimeout(penu
 jadwal()})();
 
 /* Panel diagnostik Background Sync: menetap sampai ditutup pengguna. */
-document.addEventListener('DOMContentLoaded',function(){
+(function(jalankan){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',jalankan,{once:true});else jalankan()})(function(){
  function simpanKoneksi(jenis,sumber){return new Promise(function(ok){try{const o=indexedDB.open('scan_latar',1);o.onupgradeneeded=function(){if(!o.result.objectStoreNames.contains('kv'))o.result.createObjectStore('kv')};o.onerror=function(){ok(false)};o.onsuccess=function(){const d=o.result;try{const t=d.transaction('kv','readwrite'),st=t.objectStore('kv'),r=st.get('riwayat_koneksi');r.onsuccess=function(){const a=Array.isArray(r.result)?r.result:[];a.push({jenis:jenis,sumber:sumber,at:Date.now()});st.put(a.slice(-30),'riwayat_koneksi')};t.oncomplete=function(){d.close();ok(true)};t.onerror=t.onabort=function(){d.close();ok(false)}}catch(e){d.close();ok(false)}}}catch(e){ok(false)}})}
  window.addEventListener('offline',function(){simpanKoneksi('internet_terputus','halaman_aplikasi')});
  window.addEventListener('online',function(){simpanKoneksi('internet_tersambung','halaman_aplikasi')});
@@ -46,7 +46,7 @@ document.addEventListener('DOMContentLoaded',function(){
 });
  
 /* Salinan antrean scan untuk dikirim service worker (Background Sync) */
-document.addEventListener('DOMContentLoaded',function(){
+(function(jalankan){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',jalankan,{once:true});else jalankan()})(function(){
  function idb(mode,kerja){return new Promise(function(ok,gagal){
   const o=indexedDB.open('scan_latar',1);
   o.onupgradeneeded=function(){o.result.createObjectStore('kv')};
