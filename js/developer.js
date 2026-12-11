@@ -320,7 +320,7 @@ const RETENSI=[
  ['cron.job_run_details','Dikosongkan harian','Riwayat eksekusi cron dikosongkan pukul 00.08 WIB; tabel internal pg_cron, bukan tabel aplikasi'],
  ['pemakaian_ai_riwayat','30 hari','Riwayat rinci pemakaian AI; dihapus otomatis setiap hari pukul 00.05 WIB setelah berumur lebih dari 30 hari'],
  ['fonnte_kuota_harian','7 hari','Riwayat sisa kuota dan pemakaian per token/sekolah; dibersihkan setiap hari pukul 00.05 WIB oleh cron cleanup-data-harian'],
- ['riwayat_absensi','Maksimal 7 hari','Riwayat penimpaan absensi; dibersihkan setiap hari pukul 17.05 WIB oleh cleanup-data-harian']
+ ['riwayat_absensi','Maksimal 7 hari','Riwayat penimpaan absensi; dibersihkan setiap hari pukul 00.05 WIB oleh cleanup-data-harian']
 ];
 const RET_MAP=Object.fromEntries(RETENSI.map(r=>[r[0],r]));
 const SIMPAN_LAIN={absensi:'Sampai tahun ajaran baru',tabungan_transaksi:'Sampai tahun ajaran baru',hafalan_setoran:'Sampai tahun ajaran baru',pemakaian_ai_ringkasan_harian:'Sampai sekolah dihapus',gemini_pengaman_sekolah:'Sampai sekolah dihapus',notif_siswa_jam:'Konfigurasi jadwal notifikasi (1 baris; bukan riwayat)'};
