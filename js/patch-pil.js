@@ -13,38 +13,6 @@ window.addEventListener('resize',penuh);
 document.addEventListener('click',function(){clearTimeout(tk);tk=setTimeout(penuh,150)},true);
 jadwal()})();
 
-/* Panel diagnostik Background Sync: menetap sampai ditutup pengguna. */
-(function(jalankan){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',jalankan,{once:true});else jalankan()})(function(){
- function simpanKoneksi(jenis,sumber){return new Promise(function(ok){try{const o=indexedDB.open('scan_latar',1);o.onupgradeneeded=function(){if(!o.result.objectStoreNames.contains('kv'))o.result.createObjectStore('kv')};o.onerror=function(){ok(false)};o.onsuccess=function(){const d=o.result;try{const t=d.transaction('kv','readwrite'),st=t.objectStore('kv'),r=st.get('riwayat_koneksi');r.onsuccess=function(){const a=Array.isArray(r.result)?r.result:[];a.push({jenis:jenis,sumber:sumber,at:Date.now()});st.put(a.slice(-30),'riwayat_koneksi')};t.oncomplete=function(){d.close();ok(true)};t.onerror=t.onabort=function(){d.close();ok(false)}}catch(e){d.close();ok(false)}}}catch(e){ok(false)}})}
- window.addEventListener('offline',function(){simpanKoneksi('internet_terputus','halaman_aplikasi')});
- window.addEventListener('online',function(){simpanKoneksi('internet_tersambung','halaman_aplikasi')});
- function baca(k){return new Promise(function(ok){
-  try{const o=indexedDB.open('scan_latar',1);o.onupgradeneeded=function(){if(!o.result.objectStoreNames.contains('kv'))o.result.createObjectStore('kv')};o.onerror=function(){ok(null)};o.onsuccess=function(){const d=o.result;try{const r=d.transaction('kv','readonly').objectStore('kv').get(k);r.onsuccess=function(){ok(r.result||null);d.close()};r.onerror=function(){d.close();ok(null)}}catch(e){d.close();ok(null)}}}catch(e){ok(null)}
- })}
- const box=document.createElement('section');box.id='diag-scan-latar';
- box.style.cssText='position:fixed;z-index:99999;left:12px;right:12px;bottom:12px;max-width:560px;margin:0 auto;background:#102b25;color:#fff;border:1px solid #5d9b83;border-radius:14px;padding:14px;box-shadow:0 5px 24px #0006;font:13px/1.45 system-ui,sans-serif;max-height:48vh;overflow:auto';
- const judul=document.createElement('div');judul.textContent='Diagnostik Sinkronisasi Latar';judul.style.cssText='font-weight:800;font-size:15px;margin-bottom:8px;cursor:grab;touch-action:none;user-select:none';judul.title='Tarik judul ini ke atas atau ke bawah untuk memindahkan kartu';
- const isi=document.createElement('div');isi.textContent='Memuat catatan diagnostik…';isi.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:12px';
- const aksi=document.createElement('div');aksi.style.cssText='display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap';
- const perbarui=document.createElement('button');perbarui.type='button';perbarui.textContent='Perbarui';perbarui.style.cssText='border:0;border-radius:8px;padding:8px 13px;background:#d7eee3;color:#123;font-weight:700';
- const salin=document.createElement('button');salin.type='button';salin.textContent='Salin';salin.style.cssText='border:1px solid #9bb9ad;border-radius:8px;padding:8px 13px;background:transparent;color:#fff;font-weight:700';
- const tutup=document.createElement('button');tutup.type='button';tutup.textContent='Tutup';tutup.style.cssText='border:1px solid #9bb9ad;border-radius:8px;padding:8px 13px;background:transparent;color:#fff;font-weight:700';
- aksi.append(perbarui,salin,tutup);box.append(judul,isi,aksi);
- function salinTeks(){const teks=judul.textContent+'\n\n'+isi.textContent;function selesai(){salin.textContent='Tersalin';setTimeout(function(){salin.textContent='Salin'},1600)}function gagal(){salin.textContent='Gagal menyalin';setTimeout(function(){salin.textContent='Salin'},1800)}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(teks).then(selesai).catch(function(){fallback()})}else fallback();function fallback(){try{const ta=document.createElement('textarea');ta.value=teks;ta.style.cssText='position:fixed;left:-9999px;top:0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();if(ok)selesai();else gagal()}catch(e){gagal()}}}
- salin.addEventListener('click',salinTeks);
- let geser=null;judul.addEventListener('pointerdown',function(e){if(e.button!==0)return;const r=box.getBoundingClientRect();geser={id:e.pointerId,y:e.clientY,top:r.top};judul.style.cursor='grabbing';try{judul.setPointerCapture(e.pointerId)}catch(x){}e.preventDefault()});judul.addEventListener('pointermove',function(e){if(!geser||e.pointerId!==geser.id)return;const top=Math.max(0,Math.min(window.innerHeight-box.offsetHeight,geser.top+e.clientY-geser.y));box.style.top=top+'px';box.style.bottom='auto';box.style.margin='0'});function akhiriGeser(e){if(geser&&(!e||e.pointerId===geser.id)){geser=null;judul.style.cursor='grab'}}judul.addEventListener('pointerup',akhiriGeser);judul.addEventListener('pointercancel',akhiriGeser);window.addEventListener('resize',function(){if(box.style.top){const top=Math.max(0,Math.min(window.innerHeight-box.offsetHeight,parseFloat(box.style.top)||0));box.style.top=top+'px'}});
- function waktu(v){try{return new Date(v).toLocaleString('id-ID')}catch(e){return '-'}}
- async function muat(){
-  isi.textContent='Memeriksa catatan…';
-  const d=await baca('diag'),hal=await baca('diag_page'),data=await baca('data'),net=await baca('riwayat_koneksi');
-  let tags='tidak dapat diperiksa';
-  try{const reg=await navigator.serviceWorker.getRegistration();if(reg&&reg.sync&&typeof reg.sync.getTags==='function'){const a=await reg.sync.getTags();tags=a.includes('kirim-scan')?'Masih menunggu':'Tidak ada tag menunggu / tidak didukung'}}catch(e){}
-  isi.textContent=(hal?'Proses aplikasi: '+String(hal.status||'').replace(/_/g,' ')+'\nWaktu: '+waktu(hal.at)+'\nDetail: '+String(hal.detail||'-')+'\n':'Proses aplikasi: belum ada catatan.\n')+(d?'Service Worker: '+String(d.status||'tidak diketahui').replace(/_/g,' ')+'\nWaktu: '+waktu(d.at)+'\nDetail: '+String(d.detail||'-')+'\n':'Service Worker: belum menerima pekerjaan.\n')+'Status pendaftaran antrean: '+tags+'\nJumlah baris snapshot saat ini: '+(data&&Array.isArray(data.rows)?data.rows.length:0)+'\nRiwayat koneksi (terbaru):\n'+(Array.isArray(net)&&net.length?net.slice(-8).reverse().map(function(x){return String(x.jenis).replace(/_/g,' ')+' — '+waktu(x.at)+' ('+x.sumber+')'}).join('\n'):'Belum ada perubahan koneksi tercatat.');
- }
- perbarui.addEventListener('click',muat);tutup.addEventListener('click',function(){box.remove()});
- document.body.appendChild(box);setTimeout(muat,700);
-});
- 
 /* Salinan antrean scan untuk dikirim service worker (Background Sync) */
 (function(jalankan){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',jalankan,{once:true});else jalankan()})(function(){
  function idb(mode,kerja){return new Promise(function(ok,gagal){
@@ -127,58 +95,3 @@ jadwal()})();
  setTimeout(salin,6000);
  // Diagnostik ditampilkan melalui panel menetap di atas.
 });
-/* Diagnosis jaringan + Background Sync terpisah dari antrean scan. */
-(function(){
- 'use strict';
- const TAG='diagnostik-koneksi';
- function db(mode,fn){return new Promise(function(ok,fail){
-  const q=indexedDB.open('scan_latar',1);
-  q.onupgradeneeded=function(){if(!q.result.objectStoreNames.contains('kv'))q.result.createObjectStore('kv')};
-  q.onerror=function(){fail(q.error)};
-  q.onsuccess=function(){const d=q.result;let tx;try{tx=d.transaction('kv',mode);const r=fn(tx.objectStore('kv'));tx.oncomplete=function(){d.close();ok(r&&r.result)};tx.onerror=tx.onabort=function(){d.close();fail(tx.error)}}catch(e){d.close();fail(e)}};
- })}
- function catat(k,status,detail){return db('readwrite',function(st){return st.put({status:status,detail:String(detail||''),at:Date.now()},k)}).catch(function(){})}
- function baca(k){return db('readonly',function(st){return st.get(k)}).catch(function(){return null})}
- async function pasang(){
-  const panel=document.getElementById('diag-scan-latar');if(!panel){setTimeout(pasang,500);return}
-  if(panel.querySelector('#diag-koneksi-baru'))return;
-  const area=document.createElement('div');area.id='diag-koneksi-baru';area.style.cssText='border-top:1px solid #5d9b83;margin-top:10px;padding-top:10px';
-  const info=document.createElement('div');info.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px';
-  const btn=document.createElement('button');btn.type='button';btn.textContent='Daftarkan uji (saat offline)';btn.style.cssText='border:0;border-radius:8px;padding:8px 10px;background:#d7eee3;color:#123;font-weight:700';
-  const salin=document.createElement('button');salin.type='button';salin.textContent='Salin hasil uji';salin.style.cssText='border:1px solid #9bb9ad;border-radius:8px;padding:8px 10px;background:transparent;color:#fff;font-weight:700;margin-left:6px';
-  area.append(info,btn,salin);panel.appendChild(area);
-  async function perbarui(){
-   const pg=await baca('diag_koneksi_page'),sw=await baca('diag_koneksi_sw');
-   let reg=null,tags=[],sync='tidak tersedia',aktif='tidak ditemukan';
-   try{reg=await navigator.serviceWorker.getRegistration();if(reg){aktif=reg.active?'aktif':reg.installing?'menginstal':reg.waiting?'menunggu aktivasi':'tidak aktif';if(reg.sync&&typeof reg.sync.register==='function'){sync='didukung';tags=await reg.sync.getTags()}else sync='tidak didukung'}}catch(e){sync='gagal diperiksa: '+e.message}
-   const fmt=x=>x?new Date(x.at).toLocaleString('id-ID')+' — '+x.status.replace(/_/g,' ')+' ('+x.detail+')':'belum ada';
-   info.textContent='Koneksi halaman: '+(navigator.onLine?'navigator.onLine = ONLINE':'navigator.onLine = OFFLINE')+
-    '\nFetch jaringan terakhir: '+fmt(pg)+
-    '\nService Worker: '+aktif+'; Background Sync: '+sync+
-    '\nTag diagnostik terdaftar: '+(tags.includes(TAG)?'YA':'tidak')+
-    '\nBukti dari Service Worker: '+fmt(sw)+
-    '\nPetunjuk: matikan Wi-Fi. Setelah status OFFLINE muncul, tombol ini dapat mendaftarkan uji. Nyalakan Wi-Fi kembali dan tunggu 2 menit.';
-   btn.disabled=navigator.onLine||!reg||!reg.sync||typeof reg.sync.register!=='function';
-   btn.style.opacity=btn.disabled?'.5':'1';
-  }
-  async function daftarkan(){
-   if(navigator.onLine){await catat('diag_koneksi_page','belum_offline','Pendaftaran ditunda karena halaman masih online.');await perbarui();return}
-   try{const reg=await navigator.serviceWorker.ready;if(!reg.sync||typeof reg.sync.register!=='function')throw new Error('Background Sync tidak didukung');await reg.sync.register(TAG);await catat('diag_koneksi_page','tag_diagnostik_terdaftar','Tag '+TAG+' didaftarkan ketika halaman mendeteksi offline.');}
-   catch(e){await catat('diag_koneksi_page','pendaftaran_gagal',e&&e.message||e)}
-   await perbarui();
-  }
-  btn.addEventListener('click',daftarkan);
-  salin.addEventListener('click',function(){const teks='Diagnostik koneksi dan Background Sync\\n'+info.textContent; if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(teks).then(function(){salin.textContent='Tersalin'}).catch(function(){salin.textContent='Gagal menyalin'})}else{salin.textContent='Gunakan tangkapan layar'}});
-  window.addEventListener('offline',async function(){await catat('diag_koneksi_page','halaman_offline','Event offline diterima halaman.');await daftarkan()});
-  window.addEventListener('online',async function(){
-   await catat('diag_koneksi_page','halaman_online','Event online diterima halaman; memeriksa fetch jaringan.');
-   try{const r=await fetch('/?diag-koneksi='+Date.now(),{method:'GET',cache:'no-store'});await catat('diag_koneksi_page',r.ok?'fetch_jaringan_berhasil':'fetch_jaringan_http_gagal','HTTP '+r.status)}
-   catch(e){await catat('diag_koneksi_page','fetch_jaringan_gagal',e&&e.message||e)}
-   perbarui();
-  });
-  document.addEventListener('visibilitychange',perbarui);
-  window.addEventListener('pageshow',perbarui);
-  setInterval(perbarui,5000);perbarui();
- }
- if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',pasang,{once:true});else pasang();
-})();
