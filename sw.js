@@ -198,7 +198,7 @@ self.addEventListener('sync', (e) => {
   if (e.tag === 'diagnostik-koneksi') e.waitUntil((async () => {
     await catatDiagKoneksiSW('sync_diterima', 'Chrome menjalankan Background Sync setelah tag diagnostik didaftarkan.');
     try {
-      const r = await fetch(self.location.origin + '/favicon.ico?diag-sw=' + Date.now(), { cache: 'no-store' });
+      const r = await fetch(self.location.origin + '/?diag-sw=' + Date.now(), { cache: 'no-store' });
       await catatDiagKoneksiSW(r.ok ? 'fetch_worker_berhasil' : 'fetch_worker_http_gagal', 'Fetch dari Service Worker menghasilkan HTTP ' + r.status + '.');
       if (!r.ok) throw new Error('HTTP ' + r.status);
     } catch (err) {
