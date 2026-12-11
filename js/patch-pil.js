@@ -12,3 +12,34 @@ new MutationObserver(function(ms){var ada=false;for(var i=0;i<ms.length;i++){var
 window.addEventListener('resize',penuh);
 document.addEventListener('click',function(){clearTimeout(tk);tk=setTimeout(penuh,150)},true);
 jadwal()})();
+
+/* Salinan antrean scan untuk dikirim service worker (Background Sync) */
+document.addEventListener('DOMContentLoaded',function(){
+ if(!('serviceWorker' in navigator)||!('SyncManager' in window)||typeof aqTambah!=='function')return;
+ function idb(mode,kerja){return new Promise(function(ok,gagal){
+  const o=indexedDB.open('scan_latar',1);
+  o.onupgradeneeded=function(){o.result.createObjectStore('kv')};
+  o.onerror=function(){gagal(o.error)};
+  o.onsuccess=function(){const d=o.result,t=d.transaction('kv',mode),r=kerja(t.objectStore('kv'));
+   t.oncomplete=function(){d.close();ok(r.result)};t.onerror=t.onabort=function(){d.close();gagal(t.error)}}})}
+ const kunci=function(b){return[b.sek,b.row.siswa_id,b.row.tanggal,b.row.jam_datang].join('|')};
+ /* buang dari antrean asli yang sudah dikirim service worker */
+ async function cocokkan(){
+  const t=await idb('readonly',function(s){return s.get('terkirim')});
+  if(!t||!t.length)return;
+  aqTulis(aqBaca().filter(function(b){return!t.includes(kunci(b))}));
+  await idb('readwrite',function(s){return s.delete('terkirim')})}
+ async function cermin(){
+  if(!me||!SEK)return;
+  const s=(await db.auth.getSession()).data.session;if(!s)return;
+  const rows=aqBaca().filter(function(b){return b.sek===SEK}).map(function(b){return{sek:b.sek,row:b.row}});
+  await idb('readwrite',function(k){return k.put({url:URL_SB,key:KEY_SB,token:s.access_token,exp:s.expires_at*1000,rows:rows},'data')});
+  if(rows.length)await(await navigator.serviceWorker.ready).sync.register('kirim-scan')}
+ const salin=function(){cermin().catch(function(){})};
+ const tambahAsli=aqTambah;
+ aqTambah=function(){const r=tambahAsli.apply(this,arguments);salin();return r};
+ const kirimAsli=aqKirim;
+ aqKirim=async function(){try{await cocokkan()}catch(e){}try{return await kirimAsli.apply(this,arguments)}finally{salin()}};
+ document.addEventListener('visibilitychange',function(){if(document.hidden)salin();else cocokkan().catch(function(){})});
+ cocokkan().catch(function(){});
+});
