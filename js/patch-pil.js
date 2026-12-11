@@ -172,7 +172,7 @@ jadwal()})();
   window.addEventListener('offline',async function(){await catat('diag_koneksi_page','halaman_offline','Event offline diterima halaman.');await daftarkan()});
   window.addEventListener('online',async function(){
    await catat('diag_koneksi_page','halaman_online','Event online diterima halaman; memeriksa fetch jaringan.');
-   try{const r=await fetch('/favicon.ico?diag-koneksi='+Date.now(),{method:'GET',cache:'no-store'});await catat('diag_koneksi_page',r.ok?'fetch_jaringan_berhasil':'fetch_jaringan_http_gagal','HTTP '+r.status)}
+   try{const r=await fetch('/?diag-koneksi='+Date.now(),{method:'GET',cache:'no-store'});await catat('diag_koneksi_page',r.ok?'fetch_jaringan_berhasil':'fetch_jaringan_http_gagal','HTTP '+r.status)}
    catch(e){await catat('diag_koneksi_page','fetch_jaringan_gagal',e&&e.message||e)}
    perbarui();
   });
