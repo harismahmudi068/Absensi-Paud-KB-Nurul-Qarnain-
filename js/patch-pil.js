@@ -127,3 +127,56 @@ jadwal()})();
  setTimeout(salin,6000);
  // Diagnostik ditampilkan melalui panel menetap di atas.
 });
+/* Diagnosis jaringan + Background Sync terpisah dari antrean scan. */
+(function(){
+ 'use strict';
+ const TAG='diagnostik-koneksi';
+ function db(mode,fn){return new Promise(function(ok,fail){
+  const q=indexedDB.open('scan_latar',1);
+  q.onupgradeneeded=function(){if(!q.result.objectStoreNames.contains('kv'))q.result.createObjectStore('kv')};
+  q.onerror=function(){fail(q.error)};
+  q.onsuccess=function(){const d=q.result;let tx;try{tx=d.transaction('kv',mode);const r=fn(tx.objectStore('kv'));tx.oncomplete=function(){d.close();ok(r&&r.result)};tx.onerror=tx.onabort=function(){d.close();fail(tx.error)}}catch(e){d.close();fail(e)}};
+ })}
+ function catat(k,status,detail){return db('readwrite',function(st){return st.put({status:status,detail:String(detail||''),at:Date.now()},k)}).catch(function(){})}
+ function baca(k){return db('readonly',function(st){return st.get(k)}).catch(function(){return null})}
+ async function pasang(){
+  const panel=document.getElementById('diag-scan-latar');if(!panel){setTimeout(pasang,500);return}
+  if(panel.querySelector('#diag-koneksi-baru'))return;
+  const area=document.createElement('div');area.id='diag-koneksi-baru';area.style.cssText='border-top:1px solid #5d9b83;margin-top:10px;padding-top:10px';
+  const info=document.createElement('div');info.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:8px';
+  const btn=document.createElement('button');btn.type='button';btn.textContent='Daftarkan uji (saat offline)';btn.style.cssText='border:0;border-radius:8px;padding:8px 10px;background:#d7eee3;color:#123;font-weight:700';
+  area.append(info,btn);panel.appendChild(area);
+  async function perbarui(){
+   const pg=await baca('diag_koneksi_page'),sw=await baca('diag_koneksi_sw');
+   let reg=null,tags=[],sync='tidak tersedia',aktif='tidak ditemukan';
+   try{reg=await navigator.serviceWorker.getRegistration();if(reg){aktif=reg.active?'aktif':reg.installing?'menginstal':reg.waiting?'menunggu aktivasi':'tidak aktif';if(reg.sync&&typeof reg.sync.register==='function'){sync='didukung';tags=await reg.sync.getTags()}else sync='tidak didukung'}}catch(e){sync='gagal diperiksa: '+e.message}
+   const fmt=x=>x?new Date(x.at).toLocaleString('id-ID')+' — '+x.status.replace(/_/g,' ')+' ('+x.detail+')':'belum ada';
+   info.textContent='Koneksi halaman: '+(navigator.onLine?'navigator.onLine = ONLINE':'navigator.onLine = OFFLINE')+
+    '\nFetch jaringan terakhir: '+fmt(pg)+
+    '\nService Worker: '+aktif+'; Background Sync: '+sync+
+    '\nTag diagnostik terdaftar: '+(tags.includes(TAG)?'YA':'tidak')+
+    '\nBukti dari Service Worker: '+fmt(sw)+
+    '\nPetunjuk: matikan Wi-Fi. Setelah status OFFLINE muncul, tombol ini dapat mendaftarkan uji. Nyalakan Wi-Fi kembali dan tunggu 2 menit.';
+   btn.disabled=navigator.onLine||!reg||!reg.sync||typeof reg.sync.register!=='function';
+   btn.style.opacity=btn.disabled?'.5':'1';
+  }
+  async function daftarkan(){
+   if(navigator.onLine){await catat('diag_koneksi_page','belum_offline','Pendaftaran ditunda karena halaman masih online.');await perbarui();return}
+   try{const reg=await navigator.serviceWorker.ready;if(!reg.sync||typeof reg.sync.register!=='function')throw new Error('Background Sync tidak didukung');await reg.sync.register(TAG);await catat('diag_koneksi_page','tag_diagnostik_terdaftar','Tag '+TAG+' didaftarkan ketika halaman mendeteksi offline.');}
+   catch(e){await catat('diag_koneksi_page','pendaftaran_gagal',e&&e.message||e)}
+   await perbarui();
+  }
+  btn.addEventListener('click',daftarkan);
+  window.addEventListener('offline',async function(){await catat('diag_koneksi_page','halaman_offline','Event offline diterima halaman.');await daftarkan()});
+  window.addEventListener('online',async function(){
+   await catat('diag_koneksi_page','halaman_online','Event online diterima halaman; memeriksa fetch jaringan.');
+   try{const r=await fetch('/favicon.ico?diag-koneksi='+Date.now(),{method:'GET',cache:'no-store'});await catat('diag_koneksi_page',r.ok?'fetch_jaringan_berhasil':'fetch_jaringan_http_gagal','HTTP '+r.status)}
+   catch(e){await catat('diag_koneksi_page','fetch_jaringan_gagal',e&&e.message||e)}
+   perbarui();
+  });
+  document.addEventListener('visibilitychange',perbarui);
+  window.addEventListener('pageshow',perbarui);
+  setInterval(perbarui,5000);perbarui();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',pasang,{once:true});else pasang();
+})();
