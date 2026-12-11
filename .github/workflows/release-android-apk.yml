@@ -62,6 +62,24 @@ jobs:
           fi
           echo "name=$VERSION" >> "$GITHUB_OUTPUT"
 
+      - name: Hitung versionCode
+        id: version_code
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          python3 - <<'PY'
+          import os
+          parts = os.environ["VERSION_NAME"].split(".")
+          if len(parts) != 3 or not all(p.isdigit() for p in parts):
+              raise SystemExit("Versi harus berformat MAJOR.MINOR.PATCH, contoh 0.2.0")
+          major, minor, patch = map(int, parts)
+          code = major * 1000000 + minor * 1000 + patch
+          if code <= 0 or code > 2100000000:
+              raise SystemExit("Nomor versi di luar rentang Android")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"code={code}\\n")
+          PY
+
       - name: Build APK release bertanda tangan
         env:
           ANDROID_KEYSTORE_PATH: ${{ runner.temp }}/absensi-release.jks
@@ -69,6 +87,7 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_VERSION_NAME: ${{ steps.version.outputs.name }}
+          ANDROID_VERSION_CODE: ${{ steps.version_code.outputs.code }}
         run: gradle -p android assembleRelease
 
       - name: Siapkan nama APK
