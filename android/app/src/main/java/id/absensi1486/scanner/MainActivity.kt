@@ -98,8 +98,6 @@ class MainActivity : ComponentActivity() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val lastCheck = prefs.getLong(KEY_LAST_CHECK, 0L)
         if (System.currentTimeMillis() - lastCheck < CHECK_INTERVAL_MS) return
-        prefs.edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
-
         Thread {
             try {
                 val connection = (URL(latestReleaseApi).openConnection() as HttpURLConnection).apply {
