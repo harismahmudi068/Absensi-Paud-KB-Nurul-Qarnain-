@@ -713,6 +713,9 @@ module.exports = async (req, res) => {
       const tanggal = String(b.tanggal || '');
       if (tanggal && !/^\d{4}-\d{2}-\d{2}$/.test(tanggal))
         throw new Error('Format tanggal riwayat tidak valid');
+      const tanggalDiubah = String(b.tanggal_diubah || '');
+      if (tanggalDiubah && !/^\d{4}-\d{2}-\d{2}$/.test(tanggalDiubah))
+        throw new Error('Format tanggal perubahan riwayat tidak valid');
 
       const sumberValid = ['', 'scan', 'whatsapp', 'Dashboard Siswa', 'manual', 'otomatis'];
       const sumber = String(b.sumber || '');
@@ -722,6 +725,13 @@ module.exports = async (req, res) => {
       let q = '/rest/v1/riwayat_absensi?select=id,sekolah_id,siswa_id,siswa_nama,tanggal,status_sebelum,status_sesudah,jam_datang_sebelum,jam_datang_sesudah,cara_sebelum,cara_sesudah,pencatat_sebelum_id,pencatat_sebelum_nama,waktu_sebelum,waktu_sesudah,pencatat_id,pencatat_nama,sumber,jenis_event,waktu&order=tanggal.desc,waktu.desc&limit=101&offset=' + offset;
       if (sekolahId !== null) q += '&sekolah_id=eq.' + sekolahId;
       if (tanggal) q += '&tanggal=eq.' + encodeURIComponent(tanggal);
+      if (tanggalDiubah) {
+        const [tahun, bulan, hari] = tanggalDiubah.split('-').map(Number);
+        const berikutnya = new Date(Date.UTC(tahun, bulan - 1, hari + 1)).toISOString().slice(0, 10);
+        const awal = encodeURIComponent(tanggalDiubah + 'T00:00:00+07:00');
+        const akhir = encodeURIComponent(berikutnya + 'T00:00:00+07:00');
+        q += '&and=(waktu.gte.' + awal + ',waktu.lt.' + akhir + ')';
+      }
       if (sumber) q += '&sumber=eq.' + encodeURIComponent(sumber);
 
       const cari = teks(b.cari, 80).replace(/[,*()%]/g, '').trim();
