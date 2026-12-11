@@ -40,7 +40,6 @@ document.addEventListener('DOMContentLoaded',function(){
  
 /* Salinan antrean scan untuk dikirim service worker (Background Sync) */
 document.addEventListener('DOMContentLoaded',function(){
- if(!('serviceWorker' in navigator)||!navigator.locks||typeof aqTambah!=='function'||typeof aqTulis!=='function')return;
  function idb(mode,kerja){return new Promise(function(ok,gagal){
   const o=indexedDB.open('scan_latar',1);
   o.onupgradeneeded=function(){o.result.createObjectStore('kv')};
@@ -49,6 +48,7 @@ document.addEventListener('DOMContentLoaded',function(){
    t.oncomplete=function(){d.close();ok(r&&r.result)};t.onerror=t.onabort=function(){d.close();gagal(t.error)}}})}
  const PASTI=['dicatat','sudah_tercatat','nonaktif','tidak_ditemukan'];
  async function catatHalaman(status,detail){try{await idb('readwrite',function(st){return st.put({status:status,detail:String(detail||''),at:Date.now()},'diag_page')})}catch(e){}}
+ if(!('serviceWorker' in navigator)||!navigator.locks||typeof aqTambah!=='function'||typeof aqTulis!=='function'){catatHalaman('prasyarat_tidak_tersedia','serviceWorker='+('serviceWorker' in navigator)+', Web Locks='+!!navigator.locks+', aqTambah='+typeof aqTambah+', aqTulis='+typeof aqTulis);return;}
  const kunci=function(sek,r){return[sek,r.siswa_id,r.tanggal,r.jam_datang].join('|')};
  const dbqLama=dbq;
  dbq=function(p){
@@ -72,25 +72,33 @@ document.addEventListener('DOMContentLoaded',function(){
  /* Serialisasi cermin agar snapshot lama tidak menimpa snapshot terbaru. */
  let salinJanji=Promise.resolve();
  async function cermin(){
-  if(!me||!SEK)return;
+  await catatHalaman('cermin_mulai','Memulai pembacaan antrean.');
+  if(!me||!SEK){await catatHalaman('sesi_atau_sekolah_tidak_tersedia','me='+!!me+', sekolah='+String(SEK||''));return;}
   let sesi=(await db.auth.getSession()).data.session;
-  if(!sesi)return;
+  if(!sesi){await catatHalaman('sesi_login_tidak_ada','Supabase tidak mengembalikan sesi login.');return;}
   if(!sesi.expires_at||Number(sesi.expires_at)*1000<Date.now()+60000){
    const baru=await db.auth.refreshSession();
    if(baru.error)throw baru.error;
-   sesi=baru.data.session;if(!sesi)return;
+   sesi=baru.data.session;if(!sesi){await catatHalaman('refresh_tidak_menghasilkan_sesi','Refresh sesi tidak menghasilkan sesi baru.');return;}
   }
-  const semua=aqBaca().filter(function(b){return b&&b.row&&b.sek});
+  const mentah=aqBaca();
+  const semua=mentah.filter(function(b){return b&&b.row&&b.sek});
   const rows=semua.filter(function(b){return b.sek===SEK}).map(function(b){return{sek:b.sek,row:b.row}});
+  await catatHalaman('antrean_dibaca','Data antrean lokal='+mentah.length+', format valid='+semua.length+', sekolah aktif='+rows.length+'.');
   await navigator.locks.request('kirim-scan',async function(){
    const lama=(await idb('readonly',function(st){return st.get('hasil')}))||{},aktif={};
    semua.forEach(function(b){const key=kunci(b.sek,b.row);if(lama[key])aktif[key]=lama[key]});
    await idb('readwrite',function(st){return st.put({url:URL_SB,key:KEY_SB,token:sesi.access_token,exp:Number(sesi.expires_at||0)*1000,rows:rows},'data')});
    await idb('readwrite',function(st){return st.put(aktif,'hasil')});
   });
-  if(rows.length){const reg=await navigator.serviceWorker.ready;if(!reg.sync||typeof reg.sync.register!=='function'){try{if(typeof toast==='function')toast('Browser ini tidak mendukung Background Sync. Scan tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(e){}return}await reg.sync.register('kirim-scan')}
+  await catatHalaman('snapshot_disimpan','Snapshot berhasil disimpan. Jumlah baris='+rows.length+'.');
+  if(!rows.length){await catatHalaman('snapshot_kosong','Tidak ada antrean untuk sekolah aktif pada saat cermin dijalankan.');return;}
+  const reg=await navigator.serviceWorker.ready;
+  if(!reg.sync||typeof reg.sync.register!=='function'){await catatHalaman('background_sync_tidak_didukung','Browser tidak menyediakan API Background Sync.');try{if(typeof toast==='function')toast('Browser ini tidak mendukung Background Sync. Scan tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(e){}return;}
+  await reg.sync.register('kirim-scan');
+  await catatHalaman('tag_terdaftar','Tag kirim-scan berhasil didaftarkan.');
  }
- function salin(){salinJanji=salinJanji.catch(function(){}).then(cermin).catch(function(e){try{if(typeof toast==='function'&&aqJumlah()>0)toast('Pendaftaran sinkronisasi latar gagal: '+String(e&&e.message||e)+'. Antrean tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(x){}});return salinJanji}
+ function salin(){salinJanji=salinJanji.catch(function(){}).then(cermin).catch(async function(e){await catatHalaman('cermin_gagal',String(e&&e.message||e));try{if(typeof toast==='function'&&aqJumlah()>0)toast('Pendaftaran sinkronisasi latar gagal: '+String(e&&e.message||e)+'. Antrean tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(x){}});return salinJanji}
  async function tampilkanDiagnostik(){
   try{
    const d=await idb('readonly',function(st){return st.get('diag')});
