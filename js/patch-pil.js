@@ -86,6 +86,47 @@ jadwal()})();
    if(typeof toast==='function')toast('Diagnostik latar terakhir: '+status+'. '+String(d.detail||'')+' ('+waktu+'). Tag menunggu: '+menunggu+'.',false);
   }catch(e){}
  }
+
+ /* Panel diagnosis sementara: hanya membaca catatan lokal dari IndexedDB. */
+ async function bacaDiag(k){try{return await idb('readonly',function(st){return st.get(k)})}catch(e){return null}}
+ function buatPanel(){
+  if(document.getElementById('diag-antrean-panel'))return;
+  const wrap=document.createElement('div');wrap.id='diag-antrean-panel';
+  wrap.style.cssText='position:fixed;z-index:9999;right:10px;bottom:12px;width:min(390px,calc(100vw - 20px));font:12px system-ui;color:#183126;';
+  const toggle=document.createElement('button');toggle.type='button';toggle.textContent='🧪 Diagnosis antrean';toggle.style.cssText='border:0;border-radius:22px;padding:10px 14px;background:#14532d;color:white;font-weight:700;box-shadow:0 2px 12px #0003;float:right;';
+  const box=document.createElement('div');box.style.cssText='display:none;clear:both;margin-bottom:8px;background:#fff;border:1px solid #b8c9bd;border-radius:12px;box-shadow:0 3px 18px #0003;padding:10px;max-height:55vh;overflow:auto;';
+  const head=document.createElement('div');head.style.cssText='display:flex;gap:8px;align-items:center;justify-content:space-between;margin-bottom:8px;font-weight:800';head.textContent='Diagnosis koneksi & antrean';
+  const actions=document.createElement('div');actions.style.cssText='display:flex;gap:6px';
+  const refresh=document.createElement('button');refresh.type='button';refresh.textContent='Perbarui';refresh.style.cssText='border:0;border-radius:7px;padding:6px 9px;background:#e5eee8;color:#183126;font-weight:700';
+  const close=document.createElement('button');close.type='button';close.textContent='Tutup';close.style.cssText=refresh.style.cssText;
+  actions.append(refresh,close);head.append(actions);
+  const info=document.createElement('pre');info.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:11px/1.5 ui-monospace,monospace;color:#263b30';
+  box.append(head,info);wrap.append(box,toggle);document.body.appendChild(wrap);
+  async function muat(){
+   refresh.disabled=true;refresh.textContent='Memuat…';
+   try{
+    const keys=['diag_antrean','log_antrean','diag_page','diag','diag_koneksi_sw'];
+    const vals=await Promise.all(keys.map(bacaDiag));
+    let tags=[];try{const reg=await navigator.serviceWorker.getRegistration();if(reg&&reg.sync&&reg.sync.getTags)tags=await reg.sync.getTags()}catch(e){}
+    const lines=['Waktu pemeriksaan: '+new Date().toLocaleString('id-ID'),'navigator.onLine: '+navigator.onLine,'document.hidden: '+document.hidden,'Antrean lokal: '+(typeof aqJumlah==='function'?aqJumlah():'tidak tersedia'),'Tag Background Sync kirim-scan: '+(tags.includes('kirim-scan')?'terdaftar':'tidak terdaftar / tidak didukung'),''];
+    const labels=['Kejadian antrean terbaru','Riwayat kejadian antrean','Proses salin halaman','Service Worker scan','Uji koneksi Service Worker'];
+    keys.forEach((k,i)=>{
+     lines.push('=== '+labels[i]+' ===');
+     const v=vals[i];
+     if(!v){lines.push('Belum ada catatan.','');return}
+     const arr=Array.isArray(v)?v.slice(-20):[v];
+     arr.forEach(x=>{if(!x)return;lines.push((x.at?new Date(x.at).toLocaleTimeString('id-ID')+' | ':'')+String(x.status||'')+(x.detail?' | '+String(x.detail):''))});
+     lines.push('');
+    });
+    info.textContent=lines.join('\n');
+   }catch(e){info.textContent='Gagal membaca diagnosis: '+String(e&&e.message||e)}
+   finally{refresh.disabled=false;refresh.textContent='Perbarui'}
+  }
+  toggle.addEventListener('click',function(){box.style.display=box.style.display==='none'?'block':'none';if(box.style.display==='block')muat()});
+  refresh.addEventListener('click',muat);close.addEventListener('click',function(){box.style.display='none'});
+ }
+ setTimeout(buatPanel,1200);
+
  const tulisAsli=aqTulis;
  aqTulis=function(a){const ok=tulisAsli(a);if(ok)salin();return ok};
  document.addEventListener('visibilitychange',salin);
