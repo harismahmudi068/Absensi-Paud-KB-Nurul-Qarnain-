@@ -80,6 +80,20 @@ function idbScan(mode, kerja) {
 }
 const PASTI = ['dicatat', 'sudah_tercatat', 'nonaktif', 'tidak_ditemukan'];
 const kunciScan = (sek, r) => [sek, r.siswa_id, r.tanggal, r.jam_datang].join('|');
+async function catatKoneksiSW(jenis) {
+  try {
+    await idbScan('readwrite', (st) => {
+      const req = st.get('riwayat_koneksi');
+      req.onsuccess = () => {
+        const a = Array.isArray(req.result) ? req.result : [];
+        a.push({ jenis, sumber: 'service_worker', at: Date.now() });
+        st.put(a.slice(-30), 'riwayat_koneksi');
+      };
+    });
+  } catch (_) { /* koneksi hanya diagnostik */ }
+}
+self.addEventListener('online', () => { catatKoneksiSW('internet_tersambung'); });
+self.addEventListener('offline', () => { catatKoneksiSW('internet_terputus'); });
 async function catatScan(status, detail) {
   try {
     await idbScan('readwrite', (s) => s.put({
