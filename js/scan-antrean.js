@@ -82,6 +82,29 @@ async function aqKirim(){
  if(ok&&!scanner&&!usbOn&&!_akhirTunggu)toast(ok+' scan yang tersimpan di HP berhasil dikirim');
  if(buang)toast(buang+' scan tidak bisa disimpan ke server karena anak nonaktif/tidak ditemukan. Lihat rinciannya di ringkasan scan.',false);
  if(scanKoreksi.length&&!scanner&&!usbOn&&!_akhirTunggu){const k=scanKoreksi;scanKoreksi=[];ringkasAkhir([],k,0)}}
-window.addEventListener('online',()=>{catatDiagAntrean('event_online','Browser melaporkan online; belum membuktikan internet tersedia.');netTandai(false);aqKirim()});window.addEventListener('offline',()=>{_netDown=true;catatDiagAntrean('event_offline','Browser melaporkan offline.')});
+/* Uji internet sungguhan ke origin aplikasi; navigator.onLine hanya menjadi petunjuk awal. */
+let _diagStatusKoneksi=null,_diagProbeBusy=false;
+async function cekKoneksiInternet(){
+ if(_diagProbeBusy||document.visibilityState==='prerender')return;
+ _diagProbeBusy=true;let online=false,detail='';
+ const ctl=typeof AbortController!=='undefined'?new AbortController():null;
+ const batas=setTimeout(()=>{if(ctl)ctl.abort()},5000);
+ try{
+  const r=await fetch(location.origin+'/?diag-koneksi='+Date.now(),{method:'GET',cache:'no-store',credentials:'same-origin',signal:ctl?ctl.signal:undefined});
+  online=!!r.ok;detail='Uji ke server aplikasi menghasilkan HTTP '+r.status+'.';
+ }catch(e){online=false;detail='Uji internet gagal: '+String(e&&e.message||e||'gagal terhubung').slice(0,140)+'.'}
+ finally{clearTimeout(batas);_diagProbeBusy=false}
+ const status=online?'internet_online':'internet_offline';
+ if(_diagStatusKoneksi===null||_diagStatusKoneksi!==online){
+  catatDiagAntrean(status,(_diagStatusKoneksi===null?'Status awal koneksi. ':'Perubahan status koneksi. ')+detail);
+  _diagStatusKoneksi=online;
+ }
+ if(online){netTandai(false);if(aqJumlah()>0)aqKirim()}
+ else{netTandai(true)}
+}
+window.addEventListener('online',()=>{catatDiagAntrean('event_online','Browser mendeteksi jaringan tersedia; sedang memverifikasi akses internet.');cekKoneksiInternet()});
+window.addEventListener('offline',()=>{catatDiagAntrean('event_offline','Browser mendeteksi jaringan terputus; status internet akan diverifikasi.');cekKoneksiInternet()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)cekKoneksiInternet()});
+cekKoneksiInternet();setInterval(cekKoneksiInternet,10000);
 catatDiagAntrean('antrean_diagnosis_aktif','Diagnosis antrean scan aktif; versi sementara.');
 setInterval(aqKirim,15000);
