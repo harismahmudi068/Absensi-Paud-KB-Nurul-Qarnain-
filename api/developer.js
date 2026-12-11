@@ -702,6 +702,46 @@ module.exports = async (req, res) => {
 
 
     // ---------------------------------------------------------
+    // RIWAYAT ABSENSI (khusus Developer + AAL2)
+    // ---------------------------------------------------------
+    if (b.aksi === 'riwayat_absensi') {
+      const offset = Math.max(0, Math.min(100000, Number.parseInt(b.offset, 10) || 0));
+      const sekolahId = b.sekolah_id ? Number(b.sekolah_id) : null;
+      if (sekolahId !== null && (!Number.isInteger(sekolahId) || sekolahId <= 0))
+        throw new Error('Sekolah tidak valid');
+
+      const validTanggal = (v) => !v || /^\d{4}-\d{2}-\d{2}$/.test(String(v));
+      const dari = String(b.tanggal_dari || '');
+      const sampai = String(b.tanggal_sampai || '');
+      if (!validTanggal(dari) || !validTanggal(sampai))
+        throw new Error('Format tanggal riwayat tidak valid');
+      if (dari && sampai && dari > sampai)
+        throw new Error('Tanggal awal tidak boleh melewati tanggal akhir');
+
+      const sumberValid = ['', 'scan', 'whatsapp', 'Dashboard Siswa', 'manual', 'otomatis'];
+      const sumber = String(b.sumber || '');
+      if (!sumberValid.includes(sumber))
+        throw new Error('Filter sumber tidak valid');
+
+      let q = '/rest/v1/riwayat_absensi?select=id,sekolah_id,siswa_id,siswa_nama,tanggal,status_sebelum,status_sesudah,jam_datang_sebelum,jam_datang_sesudah,cara_sebelum,cara_sesudah,pencatat_id,pencatat_nama,sumber,jenis_event,waktu&order=waktu.desc&limit=101&offset=' + offset;
+      if (sekolahId !== null) q += '&sekolah_id=eq.' + sekolahId;
+      if (dari) q += '&tanggal=gte.' + encodeURIComponent(dari);
+      if (sampai) q += '&tanggal=lte.' + encodeURIComponent(sampai);
+      if (sumber) q += '&sumber=eq.' + encodeURIComponent(sumber);
+
+      const cari = teks(b.cari, 80).replace(/[,*()%]/g, '').trim();
+      if (cari) q += '&siswa_nama=ilike.*' + encodeURIComponent(cari) + '*';
+
+      const rows = (await L.panggil(q, 'GET')) || [];
+      return res.status(200).json({
+        data: rows.slice(0, 100),
+        has_more: rows.length > 100,
+        offset,
+        next_offset: offset + Math.min(rows.length, 100)
+      });
+    }
+
+    // ---------------------------------------------------------
     // PEMANTAUAN PEMAKAIAN AI (khusus Developer + AAL2)
     // ---------------------------------------------------------
     if (b.aksi === 'pemantauan_ai') {
