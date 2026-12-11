@@ -185,15 +185,6 @@ async function kirimScan() {
   });
 }
 
-async function catatDiagKoneksiSW(status, detail) {
-  try {
-    await idbScan('readwrite', (st) => st.put({
-      status: String(status || '').slice(0, 60),
-      detail: String(detail || '').slice(0, 180),
-      at: Date.now()
-    }, 'diag_koneksi_sw'));
-  } catch (_) { /* diagnosis tidak boleh mengganggu worker */ }
-}
 self.addEventListener('sync', (e) => {
   if (e.tag === 'kirim-scan') e.waitUntil((async () => {
     try { await kirimScan(); }
