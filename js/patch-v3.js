@@ -31,12 +31,14 @@ document.addEventListener('DOMContentLoaded',function(){
   try{return await f()}finally{if(!--pakai)window.Date=D}}
 
  /* 1b. kartu yang datang saat proses sebelumnya belum selesai diberi tanda */
- const scanAsli=onScan;let diproses='',ingat=0;
+ const scanAsli=onScan;let diproses='',ingat=0,ulang=false;
+ /* diucapkan setelah hasil scan sebelumnya (tanpa cancel, supaya tidak saling memotong) */
+ function ucapUlang(){try{const x=new SpeechSynthesisUtterance('Kartu tadi belum terbaca, scan ulang'),v=suaraPilih();x.lang='id-ID';x.rate=SUARA.r;x.pitch=SUARA.p;if(v)x.voice=v;speechSynthesis.speak(x)}catch(e){}}
  onScan=function(mentah,usb){
   if(busy){
-   if(!_scanMenutup&&mentah!==diproses&&D.now()-ingat>2000){ingat=D.now();toast('Tunggu sebentar, lalu scan ulang kartu tadi',false);try{beep(false)}catch(e){}}
+   if(!_scanMenutup&&mentah!==diproses&&D.now()-ingat>2000){ingat=D.now();ulang=true;toast('Tunggu sebentar, lalu scan ulang kartu tadi',false);try{beep(false)}catch(e){}}
    return Promise.resolve()}
-  diproses=mentah;return denganJamServer(function(){return scanAsli(mentah,usb===true)})};
+  diproses=mentah;return denganJamServer(function(){return scanAsli(mentah,usb===true)}).finally(function(){if(ulang){ulang=false;ucapUlang()}})};
  const usbAsli=usbKirim;
  usbKirim=function(raw){return denganJamServer(function(){return usbAsli(raw)})};
 
