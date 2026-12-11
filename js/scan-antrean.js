@@ -100,4 +100,7 @@ window.addEventListener('offline',()=>{
 document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&navigator.onLine&&aqJumlah()>0)aqKirim();
 });
+window.addEventListener('pageshow',()=>{
+ if(navigator.onLine&&aqJumlah()>0)aqKirim();
+});
 catatDiagAntrean('antrean_diagnosis_aktif','Diagnosis antrean berbasis kejadian aktif; tanpa pemeriksaan koneksi berkala.');
