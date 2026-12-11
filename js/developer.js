@@ -26,6 +26,8 @@ async function runChecksDev(){const R=[],add=(l,n,d)=>R.push([l,n,d]);
  return R}
 const LV={ok:['Hadir','✓ Baik'],warn:['Terlambat','⚠ Perhatian'],err:['Sakit','✗ Masalah'],info:['Izin','ℹ Info']};
 let devTab='ringkas';
+let devRiwayatFilter={sekolah_id:'',tanggal_dari:'',tanggal_sampai:'',cari:'',sumber:''};
+let devRiwayatOffset=0;
 const MB=()=>{try{return !!sessionStorage.getItem('mode_bantuan')}catch(e){return false}};
 const hBT=()=>{try{const m=JSON.parse(sessionStorage.getItem('mode_bantuan')||'null'),t=m&&m.bantuan;return t?{'X-Bantuan':t}:{}}catch(e){return {}}};
 async function apiDev(body){const {data:{session}}=await db.auth.getSession();if(!session)throw new Error('Sesi login sudah berakhir, silakan masuk kembali');const r=await fetch('/api/developer',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+session.access_token},body:JSON.stringify(body)});const j=await r.json().catch(()=>({}));if(!r.ok){if(r.status===404)throw new Error('API /api/developer tidak ditemukan (404). Pastikan file api/developer.js sudah di-deploy');throw new Error(j.error||('Gagal ('+r.status+')'))}return j}
@@ -43,6 +45,7 @@ const DEVSET={
  storage:async()=>{S.devStorage=await apiDev({aksi:'pemantauan_storage'}).catch(ERR)},
  ai:async()=>{S.devAI=await apiDev({aksi:'pemantauan_ai'}).catch(ERR)},
  fonnte:async()=>{S.devFonnte=await apiDev({aksi:'pemantauan_fonnte'}).catch(ERR)},
+ riwayat:async()=>{await muatRiwayatAbsensi(true)},
  alpa:async()=>{S.devAlpa=await dbq(db.rpc('developer_alpa')).catch(ERR)},
  nl:async()=>{S.devNL=await dbq(db.rpc('developer_notif_libur')).catch(ERR)},
  np:async()=>{S.devNP=await dbq(db.rpc('developer_notif_piket')).catch(ERR)},
@@ -55,7 +58,7 @@ const DEVSET={
  kal:async()=>{await muatKalNas().catch(()=>{})},
  profil:async()=>{await muatProfilSaya()}
 };
-const DEV_BUTUH={ai:['ai'],fonnte:['fonnte'],dashboard:['alpa','guru','kal','nl','nomor','np','ns','pend','sek','profil'],setuju:['guru','nomor','pend','sek'],sekolah:['push','sek','guru'],guru:['guru','sek'],simpan:['simpan','storage'],alpa:['alpa'],liburnotif:['nl'],piketnotif:['np'],siswanotif:['nj','ns'],pengingat:['pengingat'],perangkat:['hp'],hapus:['alring','log','sek','cron'],kirim:['kirim','sek'],log:['log'],sistem:[],kalender:['kal']};
+const DEV_BUTUH={ai:['ai'],fonnte:['fonnte'],dashboard:['alpa','guru','kal','nl','nomor','np','ns','pend','sek','profil'],setuju:['guru','nomor','pend','sek'],sekolah:['push','sek','guru'],guru:['guru','sek'],simpan:['simpan','storage'],riwayat:['riwayat','sek'],alpa:['alpa'],liburnotif:['nl'],piketnotif:['np'],siswanotif:['nj','ns'],pengingat:['pengingat'],perangkat:['hp'],hapus:['alring','log','sek','cron'],kirim:['kirim','sek'],log:['log'],sistem:[],kalender:['kal']};
 const DEVT={};
 function devButuh(){const t=devTab==='ringkas'?'setuju':devTab;
  const b=view==='developer'?(DEV_BUTUH[t]||[]):view==='dashboard'?DEV_BUTUH.dashboard:view==='profil'?['profil']:[];
@@ -64,7 +67,7 @@ const devSegar=k=>{const e=DEVT[k];return !!e&&e.v===cmVer&&Date.now()-e.t<CM_TT
 async function devPastikan(keys,paksa){const perlu=keys.filter(k=>paksa||!devSegar(k));if(!perlu.length)return false;
  const v0=cmVer;await Promise.all(perlu.map(async k=>{await DEVSET[k]();DEVT[k]={t:Date.now(),v:v0}}));return true}
 async function muatDev(){await devPastikan(devButuh(),true)}
-const DEVTAB=[['ringkas','📊 Ringkasan'],['setuju','✅ Persetujuan'],['sekolah','🏫 Sekolah'],['guru','👥 Guru'],['simpan','💾 Penyimpanan'],['ai','🤖 Pemantauan AI'],['fonnte','📶 Pemantauan Kuota Fonnte'],['alpa','⏰ Alpa Otomatis'],['liburnotif','🔔 Notifikasi Libur'],['piketnotif','📲 Notifikasi Piket'],['siswanotif','📲 Notifikasi Siswa'],['pengingat','🔔 Pengingat Izin/Sakit'],['perangkat','📱 HP Terdaftar'],['hapus','🗑 Hapus Data'],['kirim','💬 Pesan WA'],['log','📜 Log'],['sistem','🩺 Sistem']];
+const DEVTAB=[['ringkas','📊 Ringkasan'],['setuju','✅ Persetujuan'],['sekolah','🏫 Sekolah'],['guru','👥 Guru'],['simpan','💾 Penyimpanan'],['riwayat','🕘 Riwayat Absensi'],['ai','🤖 Pemantauan AI'],['fonnte','📶 Pemantauan Kuota Fonnte'],['alpa','⏰ Alpa Otomatis'],['liburnotif','🔔 Notifikasi Libur'],['piketnotif','📲 Notifikasi Piket'],['siswanotif','📲 Notifikasi Siswa'],['pengingat','🔔 Pengingat Izin/Sakit'],['perangkat','📱 HP Terdaftar'],['hapus','🗑 Hapus Data'],['kirim','💬 Pesan WA'],['log','📜 Log'],['sistem','🩺 Sistem']];
 function setDevTab(t){devBuka(t)}
 function devBuka(k){drw(0);kalReset();devTab=k;if(k==='perangkat'){HPF.mode=false;HPF.sel.clear()}if(view==='developer'){const b=devButuh();if(b.every(devSegar)){renderAll();scrollTo(0,0);kedipHalaman()}else guard(async()=>{await devPastikan(b);renderAll();scrollTo(0,0);kedipHalaman()})}else go('developer').then(kedipHalaman)}
 async function muatKalNas(){S.devKal=await dbq(db.from('libur_nasional').select('tanggal,keterangan').order('tanggal'))}
@@ -164,7 +167,7 @@ function devPengingat() {
 }
 
 V.developer=()=>{if(devTab==='ringkas')devTab='setuju';
- return {setuju:devSetuju,sekolah:devSekolah,guru:devGuru,simpan:devPenyimpanan,ai:devPemantauanAI,fonnte:devFonnte,alpa:devAlpa,liburnotif:devNotifLibur,piketnotif:devNotifPiket,siswanotif:devNotifSiswa,perangkat:devPerangkat,pengingat:devPengingat,hapus:devHapus,kirim:devKirim,log:devLog,sistem:devSistem,kalender:devKalender}[devTab]()};
+ return {setuju:devSetuju,sekolah:devSekolah,guru:devGuru,simpan:devPenyimpanan,riwayat:devRiwayatAbsensi,ai:devPemantauanAI,fonnte:devFonnte,alpa:devAlpa,liburnotif:devNotifLibur,piketnotif:devNotifPiket,siswanotif:devNotifSiswa,perangkat:devPerangkat,pengingat:devPengingat,hapus:devHapus,kirim:devKirim,log:devLog,sistem:devSistem,kalender:devKalender}[devTab]()};
 function renderNavDev(){
  const nm=(Array.isArray(S.devPend)?S.devPend:[]).length+(Array.isArray(S.devNomor)?S.devNomor:[]).length,bd=nm?` <span class="badge Belum">${nm}</span>`:'';
  const itm=(on,fn,ic,lb,ex)=>`<button class="${on?'on':''}" onclick="${fn}"><span>${ic}</span>${lb}${ex||''}</button>`,dv=k=>view==='developer'&&devTab===k;
@@ -316,7 +319,8 @@ const RETENSI=[
  ['push_langganan','Saat HP mati atau siswa dihapus','Alamat push dihapus bila respons 404/410 atau gagal 5 kali berturut-turut; ikut terhapus saat siswa/sekolah dihapus'],
  ['cron.job_run_details','Dikosongkan harian','Riwayat eksekusi cron dikosongkan pukul 00.08 WIB; tabel internal pg_cron, bukan tabel aplikasi'],
  ['pemakaian_ai_riwayat','30 hari','Riwayat rinci pemakaian AI; dihapus otomatis setiap hari pukul 00.05 WIB setelah berumur lebih dari 30 hari'],
- ['fonnte_kuota_harian','7 hari','Riwayat sisa kuota dan pemakaian per token/sekolah; dibersihkan setiap hari pukul 00.05 WIB oleh cron cleanup-data-harian']
+ ['fonnte_kuota_harian','7 hari','Riwayat sisa kuota dan pemakaian per token/sekolah; dibersihkan setiap hari pukul 00.05 WIB oleh cron cleanup-data-harian'],
+ ['riwayat_absensi','Maksimal 7 hari','Riwayat penimpaan absensi; dibersihkan setiap hari pukul 17.05 WIB oleh cleanup-data-harian']
 ];
 const RET_MAP=Object.fromEntries(RETENSI.map(r=>[r[0],r]));
 const SIMPAN_LAIN={absensi:'Sampai tahun ajaran baru',tabungan_transaksi:'Sampai tahun ajaran baru',hafalan_setoran:'Sampai tahun ajaran baru',pemakaian_ai_ringkasan_harian:'Sampai sekolah dihapus',gemini_pengaman_sekolah:'Sampai sekolah dihapus',notif_siswa_jam:'Konfigurasi jadwal notifikasi (1 baris; bukan riwayat)'};
@@ -651,10 +655,50 @@ function devNotifLibur(){const d=S.devNL;
 function sinkronNotifLibur(){guard(async()=>{await dbq(db.rpc('developer_sinkron_notif_libur'));await muatDev();toast('Jadwal Notifikasi Libur disinkronkan');renderV()})}
 async function ujiNotifLibur(id){const x=(S.devNL||[]).find(r=>r.sekolah_id===id);if(!x)return;if(!await konfirmasi('Kirim pesan uji ke WhatsApp Kepala Sekolah '+x.nama+'? Pesan terkirim sungguhan, tetapi tidak menetapkan libur.',{judul:'Uji notifikasi libur',ikon:'✉️',ya:'Kirim uji'}))return;guard(async()=>{await dbq(db.rpc('developer_uji_notif_libur',{p_sekolah:id}));toast('Pesan uji dikirim. Tekan Muat ulang beberapa detik lagi untuk melihat hasilnya')})}
 function sinkronAlpa(){guard(async()=>{await apiDev({aksi:'sinkron_alpa'});await muatDev();toast('Jadwal Alpa Otomatis disinkronkan');renderV()})}
+function sumberRiwayatLabel(v){
+ const m={scan:'Scanner',whatsapp:'WhatsApp','Dashboard Siswa':'Portal Wali Murid',manual:'Manual',otomatis:'Otomatis'};
+ return m[v]||v||'—';
+}
+function statusRiwayatLabel(v){
+ const m={hadir:'Hadir',terlambat:'Terlambat',izin:'Izin',sakit:'Sakit',alpa:'Alpa',libur:'Libur'};
+ return m[String(v||'').toLowerCase()]||v||'—';
+}
+async function muatRiwayatAbsensi(reset=true){
+ if(reset){devRiwayatOffset=0;S.devRiwayat=[];S.devRiwayatHasMore=false}
+ const j=await apiDev({aksi:'riwayat_absensi',...devRiwayatFilter,offset:devRiwayatOffset});
+ const rows=Array.isArray(j.data)?j.data:[];
+ S.devRiwayat=reset?rows:(S.devRiwayat||[]).concat(rows);
+ S.devRiwayatHasMore=!!j.has_more;
+ devRiwayatOffset=Number(j.next_offset)||devRiwayatOffset+rows.length;
+ S.devRiwayatError='';
+}
+function filterRiwayatAbsensi(){
+ devRiwayatFilter={
+  sekolah_id:($('#riwSekolah')||{}).value||'',
+  tanggal_dari:($('#riwDari')||{}).value||'',
+  tanggal_sampai:($('#riwSampai')||{}).value||'',
+  cari:($('#riwCari')||{}).value||'',
+  sumber:($('#riwSumber')||{}).value||''
+ };
+ guard(async()=>{await muatRiwayatAbsensi(true);renderV()});
+}
+function devRiwayatAbsensi(){
+ const rows=Array.isArray(S.devRiwayat)?S.devRiwayat:[];
+ const schools=(S.devSek||[]).slice().sort((a,b)=>String(a.nama||'').localeCompare(String(b.nama||''),'id'));
+ const schoolOptions='<option value="">Semua sekolah</option>'+schools.map(x=>'<option value="'+Number(x.id)+'" '+(String(devRiwayatFilter.sekolah_id)===String(x.id)?'selected':'')+'>'+esc(x.nama)+'</option>').join('');
+ const sumberOptions=[['','Semua sumber'],['scan','Scanner'],['whatsapp','WhatsApp'],['Dashboard Siswa','Portal Wali Murid'],['manual','Manual'],['otomatis','Otomatis']].map(x=>'<option value="'+esc(x[0])+'" '+(devRiwayatFilter.sumber===x[0]?'selected':'')+'>'+esc(x[1])+'</option>').join('');
+ const body=rows.map(x=>{
+  const sk=schools.find(s=>Number(s.id)===Number(x.sekolah_id));
+  const event=x.jenis_event==='scan_duplikat_ditolak'?'Scan ulang ditolak':'Penimpaan';
+  const tanggal=new Date(String(x.tanggal)+'T00:00:00+07:00').toLocaleDateString('id-ID');
+  return '<tr><td>'+waktuId(x.waktu)+'</td><td><b>'+esc(sk?sk.nama:'Sekolah #'+x.sekolah_id)+'</b></td><td><b>'+esc(x.siswa_nama||'—')+'</b><div class="mu">ID siswa: '+esc(x.siswa_id)+'</div></td><td>'+esc(tanggal)+'</td><td>'+esc(statusRiwayatLabel(x.status_sebelum))+' → <b>'+esc(statusRiwayatLabel(x.status_sesudah))+'</b><div class="mu">'+esc(event)+'</div></td><td>'+esc(sumberRiwayatLabel(x.sumber))+'</td><td><b>'+esc(x.pencatat_nama||'Tidak teridentifikasi')+'</b>'+(x.pencatat_id?'<div class="mu">ID: '+esc(x.pencatat_id)+'</div>':'')+'</td></tr>';
+ }).join('');
+ return '<div class="panel"><div class="ph">🕘 Riwayat Penimpaan Absensi <button class="btn soft sm" onclick="guard(async()=>{await muatRiwayatAbsensi(true);renderV()})">↻ Perbarui</button></div><div class="pb"><div class="note">Menampilkan setiap penimpaan dan percobaan scan ulang yang ditolak, termasuk ketika statusnya sama. Riwayat disimpan maksimal 7 hari.</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px;margin:12px 0"><div class="fd"><label class="l">Sekolah</label><select id="riwSekolah" class="in">'+schoolOptions+'</select></div><div class="fd"><label class="l">Sumber pencatatan</label><select id="riwSumber" class="in">'+sumberOptions+'</select></div><div class="fd"><label class="l">Dari tanggal</label><input id="riwDari" class="in" type="date" value="'+esc(devRiwayatFilter.tanggal_dari)+'"></div><div class="fd"><label class="l">Sampai tanggal</label><input id="riwSampai" class="in" type="date" value="'+esc(devRiwayatFilter.tanggal_sampai)+'"></div><div class="fd"><label class="l">Cari nama anak</label><input id="riwCari" class="in" type="search" maxlength="80" placeholder="Ketik nama siswa" value="'+esc(devRiwayatFilter.cari)+'"></div></div><button class="btn primary" onclick="filterRiwayatAbsensi()">🔎 Terapkan filter</button><div class="note" style="margin:10px 0">Menampilkan '+rows.length+' catatan'+(S.devRiwayatHasMore?' (masih ada data berikutnya)':'')+'.</div>'+(rows.length?tab(['Waktu pencatatan','Sekolah','Anak','Tanggal absensi','Status lama → terbaru','Sumber','Dicatat oleh'],body):'<div class="note">Belum ada riwayat yang cocok dengan filter ini.</div>')+(S.devRiwayatHasMore?'<button class="btn soft" style="margin-top:10px" onclick="guard(async()=>{await muatRiwayatAbsensi(false);renderV()})">Muat 100 riwayat berikutnya</button>':'')+'</div></div>';
+}
 function devHapus(){const last=(S.devLog||[]).find(x=>x.aksi==='beritahu_kepala'),nk=(S.devSek||[]).filter(x=>x.status==='aktif'&&x.kepala_nama).length;
  const ret=RETENSI;
  return `<div class="panel"><div class="ph">📢 1. Pemberitahuan Kepala Sekolah</div><div class="pb"><div class="note">Kirim WhatsApp ke semua Kepala Sekolah aktif (${nk} sekolah) agar mengunduh rekap absensi di menu Pengaturan > Tahun Ajaran sebelum data dihapus. Pesan dikirim lewat perangkat Fonnte Developer.</div><div class="fd"><label class="l">Batas waktu mengunduh (opsional)</label>${dt('date','','','',{id:'bkBatas',min:TODAY,kosong:1,ph:'Pilih tanggal (opsional)'})}</div><div class="mu" style="margin:8px 0">${last?'Terakhir dikirim: '+waktuId(last.waktu)+' ('+esc(last.rincian||'')+')':'Belum pernah dikirim.'}</div><button class="btn success" onclick="beritahuKepala()">📢 Kirim pemberitahuan</button></div></div>
-<div class="panel"><div class="ph">🗑 2. Hapus seluruh isi tabel absensi</div><div class="pb"><div class="note" style="color:var(--rd)">Menghapus SELURUH data absensi dari SEMUA sekolah dan tidak bisa dikembalikan. Data siswa, wali, guru, dan kelas tidak ikut terhapus. Lakukan setelah Kepala Sekolah diberi tahu dan sempat mengunduh rekap. Dibutuhkan kata sandi Developer.</div><button class="btn danger" onclick="hapusAbsensi()">🗑 Hapus seluruh data absensi</button></div></div>
+<div class="panel"><div class="ph">🗑 2. Hapus seluruh isi tabel absensi dan riwayatnya</div><div class="pb"><div class="note" style="color:var(--rd)">Menghapus SELURUH data absensi dan SELURUH riwayat penimpaan dari SEMUA sekolah dan tidak bisa dikembalikan. Data siswa, wali, guru, dan kelas tidak ikut terhapus. Lakukan setelah Kepala Sekolah diberi tahu dan sempat mengunduh rekap. Dibutuhkan kata sandi Developer.</div><button class="btn danger" onclick="hapusAbsensi()">🗑 Hapus seluruh data absensi</button></div></div>
 <div class="panel"><div class="ph">🗑 3. Hapus seluruh isi tabel tabungan</div><div class="pb"><div class="note">Kirim WhatsApp ke semua Kepala Sekolah aktif (${nk} sekolah) agar mengunduh rekap saldo tabungan di menu Tabungan > Rekap & Laporan sebelum data dihapus.</div><div class="fd"><label class="l">Batas waktu mengunduh (opsional)</label>${dt('date','','','',{id:'bkBatasT',min:TODAY,kosong:1,ph:'Pilih tanggal (opsional)'})}</div><div class="mu" style="margin:8px 0">${(()=>{const l=(S.devLog||[]).find(x=>x.aksi==='beritahu_kepala_tabungan');return l?'Terakhir dikirim: '+waktuId(l.waktu)+' ('+esc(l.rincian||'')+')':'Belum pernah dikirim.'})()}</div><div class="tb"><button class="btn success" onclick="beritahuKepalaTabungan()">📢 Kirim pemberitahuan tabungan</button></div><div class="note" style="color:var(--rd)">Menghapus SELURUH isi tabel tabungan_transaksi dari SEMUA sekolah dan tidak bisa dikembalikan. Data siswa, wali, guru, kelas, dan absensi tidak ikut terhapus. Lakukan setelah Kepala Sekolah sempat mengunduh rekap tabungan. Dibutuhkan kata sandi Developer.</div><button class="btn danger" onclick="hapusTabungan()">🗑 Hapus seluruh data tabungan</button></div></div>
 <div class="panel"><div class="ph">🧹 4. Pembersihan otomatis harian</div><div class="pb"><div class="note">Berjalan otomatis setiap hari lewat pg_cron Supabase mulai pukul 00.05 WIB (cleanup-data-harian, fungsi bersihkan_data_lama). Tabel yang aturannya menyebut jam lain dibersihkan oleh tugas terpisah (00.07, 00.08, 00.15, dan 02.30 WIB). Batas dihitung dari awal hari ini pukul 00.00 WIB, jadi 1 hari berarti hanya data hari ini yang disimpan dan data kemarin terhapus pukul 00.05.</div>${tab(['Tabel','Disimpan','Aturan'],ret.map(r=>`<tr><td><b>${esc(r[0])}</b></td><td>${r[1]}</td><td>${esc(r[2])}</td></tr>`).join(''))}<div class="note" style="margin-top:8px">Tidak dibersihkan oleh jadwal harian: absensi, tabungan_transaksi, hafalan_setoran, serta data inti (siswa, wali, guru, kelas, hafalan_item, hafalan_jenis, libur mingguan, pengaturan). Libur tanggal dan libur nasional hanya dihapus setelah tanggalnya lewat, jadi libur hari ini tetap tersimpan sampai tengah malam. Absensi dan tabungan hanya terhapus lewat bagian 2 dan 3 di atas, atau saat Kepala Sekolah memulai tahun ajaran baru; catatan setoran hafalan terhapus saat tahun ajaran baru dimulai.</div><div class="note" style="margin-top:8px"><b>Apa itu CASCADE?</b> Istilah database untuk "ikut terhapus otomatis". Beberapa tabel terhubung ke tabel induknya: push_langganan dan siswa_wali menunjuk ke siswa, dan push_langganan juga menunjuk ke sekolah. Bila baris induk dihapus, baris yang menunjuk ke sana langsung ikut terhapus tanpa perintah tambahan, jadi tidak ada data sisa yang menunjuk ke data yang sudah tidak ada. Contohnya, saat tahun ajaran baru dimulai dan siswa lulus atau nonaktif dihapus, HP orang tua yang terdaftar untuk siswa itu ikut hilang. Orang tua yang anaknya masih lanjut tidak terpengaruh. Tanpa CASCADE, penghapusan siswa akan ditolak selama masih ada baris yang menunjuk ke siswa tersebut.</div></div></div>
 ${devAlumniPanel()}
@@ -668,7 +712,7 @@ function hapusAbsensi(){form('Hapus seluruh data absensi',[{k:'kf',l:'Ketik HAPU
   let j;try{j=await kirim(false)}catch(e){
    if(e.message!=='BELUM_ADA_PEMBERITAHUAN')throw e;
    const ok=await konfirmasi('Anda belum mengirim pemberitahuan kepada Kepala Sekolah dalam 3 hari terakhir, jadi mereka mungkin belum sempat mengunduh rekap. Tetap hapus sekarang?',{judul:'Belum ada pemberitahuan',ya:'Tetap hapus',bahaya:1});if(!ok)return;j=await kirim(true)}
-  await muatDev();toast('Seluruh data absensi dihapus ('+j.jumlah+' baris)');renderV()});$('#ms').textContent='Hapus semua'}
+  await muatDev();toast('Data absensi dan seluruh riwayatnya dihapus ('+j.jumlah+' baris absensi)');renderV()});$('#ms').textContent='Hapus semua'}
 function beritahuKepalaTabungan(){const nk=(S.devSek||[]).filter(x=>x.status==='aktif'&&x.kepala_nama).length,batas=batasId('bkBatasT');
  konfirmasi('Kirim pemberitahuan tabungan lewat WhatsApp ke Kepala Sekolah dari '+nk+' sekolah aktif?'+(batas?'\n\nBatas waktu: '+batas:''),{judul:'Kirim pemberitahuan',ya:'Kirim',ikon:'📢'}).then(ok=>{if(!ok)return;
   guard(async()=>{const j=await apiDev({aksi:'beritahu_kepala',batas,jenis:'tabungan'});await muatDev();toast('Terkirim '+j.terkirim+' dari '+j.total+(j.gagal?', gagal '+j.gagal:'')+(j.tanpa_nomor?', tanpa nomor '+j.tanpa_nomor:''));renderV()})})}
