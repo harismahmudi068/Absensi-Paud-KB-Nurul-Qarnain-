@@ -80,36 +80,83 @@ function idbScan(mode, kerja) {
 }
 const PASTI = ['dicatat', 'sudah_tercatat', 'nonaktif', 'tidak_ditemukan'];
 const kunciScan = (sek, r) => [sek, r.siswa_id, r.tanggal, r.jam_datang].join('|');
+async function catatScan(status, detail) {
+  try {
+    await idbScan('readwrite', (s) => s.put({
+      status: String(status || '').slice(0, 50),
+      detail: String(detail || '').slice(0, 180),
+      at: Date.now()
+    }, 'diag'));
+  } catch (_) { /* diagnostik tidak boleh mengganggu pengiriman antrean */ }
+}
 async function kirimScan() {
-  if (!self.navigator.locks) throw new Error('Web Locks tidak tersedia untuk sinkronisasi scan');
+  await catatScan('event_diterima', 'Service Worker menerima Background Sync');
+  if (!self.navigator.locks) {
+    await catatScan('web_locks_tidak_tersedia', 'Browser tidak menyediakan Web Locks API');
+    throw new Error('Web Locks tidak tersedia untuk sinkronisasi scan');
+  }
   await self.navigator.locks.request('kirim-scan', async () => {
     /* Snapshot dibaca setelah lock diperoleh agar tidak memakai antrean lama. */
     const d = await idbScan('readonly', (s) => s.get('data'));
-    if (!d || !Array.isArray(d.rows) || !d.rows.length) return;
-    if (!d.exp || Date.now() > d.exp - 10000) throw new Error('Sesi Supabase kedaluwarsa; menunggu pembaruan sesi dari aplikasi');
+    if (!d) { await catatScan('snapshot_tidak_ada', 'Salinan antrean tidak ditemukan di IndexedDB'); return; }
+    if (!Array.isArray(d.rows) || !d.rows.length) { await catatScan('antrean_kosong', 'Snapshot ada tetapi tidak berisi antrean'); return; }
+    await catatScan('snapshot_dibaca', d.rows.length + ' baris antrean ditemukan');
+    if (!d.exp || Date.now() > d.exp - 10000) {
+      await catatScan('token_kedaluwarsa', 'Token pada snapshot sudah kedaluwarsa atau hampir kedaluwarsa');
+      throw new Error('Sesi Supabase kedaluwarsa; menunggu pembaruan sesi dari aplikasi');
+    }
     for (;;) {
       const h = (await idbScan('readonly', (s) => s.get('hasil'))) || {};
       const bagian = d.rows.filter((b) => !h[kunciScan(b.sek, b.row)]).slice(0, 50);
-      if (!bagian.length) return;
-      const r = await fetch(d.url + '/rest/v1/rpc/scan_absen', {
-        method: 'POST',
-        signal: AbortSignal.timeout(15000),
-        headers: { apikey: d.key, Authorization: 'Bearer ' + d.token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_baris: bagian.map((b) => b.row) })
-      });
-      if (r.status === 401 || r.status === 403) throw new Error('Sesi Supabase ditolak (' + r.status + '); menunggu pembaruan sesi');
-      if (!r.ok) throw new Error('server ' + r.status);
-      const res = await r.json();
-      if (!Array.isArray(res)) throw new Error('Respons scan tidak berbentuk array');
+      if (!bagian.length) { await catatScan('terkirim', 'Semua baris antrean sudah memiliki hasil definitif'); return; }
+      await catatScan('mengirim', 'Mengirim batch ' + bagian.length + ' baris');
+      let r;
+      try {
+        r = await fetch(d.url + '/rest/v1/rpc/scan_absen', {
+          method: 'POST',
+          signal: AbortSignal.timeout(15000),
+          headers: { apikey: d.key, Authorization: 'Bearer ' + d.token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ p_baris: bagian.map((b) => b.row) })
+        });
+      } catch (err) {
+        await catatScan('jaringan_gagal', err && err.name ? err.name : 'Fetch gagal');
+        throw err;
+      }
+      if (r.status === 401 || r.status === 403) {
+        await catatScan('sesi_ditolak', 'Supabase mengembalikan HTTP ' + r.status);
+        throw new Error('Sesi Supabase ditolak (' + r.status + '); menunggu pembaruan sesi');
+      }
+      if (!r.ok) {
+        await catatScan('server_gagal', 'Supabase mengembalikan HTTP ' + r.status);
+        throw new Error('server ' + r.status);
+      }
+      let res;
+      try { res = await r.json(); } catch (_) {
+        await catatScan('respons_tidak_valid', 'Respons server bukan JSON yang valid');
+        throw new Error('Respons scan bukan JSON yang valid');
+      }
+      if (!Array.isArray(res)) {
+        await catatScan('respons_tidak_valid', 'Respons scan tidak berbentuk array');
+        throw new Error('Respons scan tidak berbentuk array');
+      }
       let n = 0;
       bagian.forEach((b, i) => {
         if (res[i] && PASTI.includes(res[i].hasil)) { h[kunciScan(b.sek, b.row)] = res[i]; n++; }
       });
       if (n) await idbScan('readwrite', (s) => s.put(h, 'hasil'));
-      if (n !== bagian.length) throw new Error('Sebagian hasil scan belum definitif; Background Sync perlu mencoba lagi');
+      if (n !== bagian.length) {
+        await catatScan('hasil_belum_lengkap', n + ' dari ' + bagian.length + ' hasil definitif');
+        throw new Error('Sebagian hasil scan belum definitif; Background Sync perlu mencoba lagi');
+      }
     }
   });
 }
 self.addEventListener('sync', (e) => {
-  if (e.tag === 'kirim-scan') e.waitUntil(kirimScan());
+  if (e.tag === 'kirim-scan') e.waitUntil((async () => {
+    try { await kirimScan(); }
+    catch (err) {
+      await catatScan('gagal', err && err.message ? err.message : 'Kesalahan tidak diketahui');
+      throw err; // biarkan browser menjadwalkan percobaan ulang
+    }
+  })());
 });
