@@ -91,7 +91,7 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) webView.loadUrl(scannerUrl)
         else webView.restoreState(savedInstanceState)
 
-        checkForUpdateIfDue()
+        if (!BuildConfig.DEBUG) checkForUpdateIfDue()
     }
 
     private fun checkForUpdateIfDue() {
