@@ -80,20 +80,6 @@ function idbScan(mode, kerja) {
 }
 const PASTI = ['dicatat', 'sudah_tercatat', 'nonaktif', 'tidak_ditemukan'];
 const kunciScan = (sek, r) => [sek, r.siswa_id, r.tanggal, r.jam_datang].join('|');
-async function catatKoneksiSW(jenis) {
-  try {
-    await idbScan('readwrite', (st) => {
-      const req = st.get('riwayat_koneksi');
-      req.onsuccess = () => {
-        const a = Array.isArray(req.result) ? req.result : [];
-        a.push({ jenis, sumber: 'service_worker', at: Date.now() });
-        st.put(a.slice(-30), 'riwayat_koneksi');
-      };
-    });
-  } catch (_) { /* koneksi hanya diagnostik */ }
-}
-self.addEventListener('online', () => { catatKoneksiSW('internet_tersambung'); });
-self.addEventListener('offline', () => { catatKoneksiSW('internet_terputus'); });
 async function catatScan(status, detail) {
   try {
     await idbScan('readwrite', (s) => s.put({
@@ -199,6 +185,28 @@ async function kirimScan() {
   });
 }
 
+async function catatDiagKoneksiSW(status, detail) {
+  try {
+    await idbScan('readwrite', (st) => st.put({
+      status: String(status || '').slice(0, 60),
+      detail: String(detail || '').slice(0, 180),
+      at: Date.now()
+    }, 'diag_koneksi_sw'));
+  } catch (_) { /* diagnosis tidak boleh mengganggu worker */ }
+}
+self.addEventListener('sync', (e) => {
+  if (e.tag === 'diagnostik-koneksi') e.waitUntil((async () => {
+    await catatDiagKoneksiSW('sync_diterima', 'Chrome menjalankan Background Sync setelah tag diagnostik didaftarkan.');
+    try {
+      const r = await fetch(self.location.origin + '/favicon.ico?diag-sw=' + Date.now(), { cache: 'no-store' });
+      await catatDiagKoneksiSW(r.ok ? 'fetch_worker_berhasil' : 'fetch_worker_http_gagal', 'Fetch dari Service Worker menghasilkan HTTP ' + r.status + '.');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+    } catch (err) {
+      await catatDiagKoneksiSW('fetch_worker_gagal', err && err.message ? err.message : 'Fetch gagal');
+      throw err;
+    }
+  })());
+});
 self.addEventListener('sync', (e) => {
   if (e.tag === 'kirim-scan') e.waitUntil((async () => {
     try { await kirimScan(); }
