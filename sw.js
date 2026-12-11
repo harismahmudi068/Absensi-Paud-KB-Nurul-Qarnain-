@@ -109,8 +109,17 @@ async function kirimScan() {
     let hasilLokalAwal = 0;
     let hasilServerBaru = 0;
     const awal = (await idbScan('readonly', (s) => s.get('hasil'))) || {};
+    let hasilDariAplikasi = 0;
+    let hasilDariBackgroundSync = 0;
+    let hasilAsalTidakDiketahui = 0;
     d.rows.forEach((b) => {
-      if (awal[kunciScan(b.sek, b.row)]) hasilLokalAwal++;
+      const x = awal[kunciScan(b.sek, b.row)];
+      if (x) {
+        hasilLokalAwal++;
+        if (x._asal_sinkronisasi === 'aplikasi') hasilDariAplikasi++;
+        else if (x._asal_sinkronisasi === 'background_sync') hasilDariBackgroundSync++;
+        else hasilAsalTidakDiketahui++;
+      }
     });
 
     for (;;) {
@@ -122,8 +131,11 @@ async function kirimScan() {
         else if (hasilLokalAwal > 0) status = 'selesai_campuran_cache_dan_server';
         await catatScan(status,
           'Total baris=' + d.rows.length +
-          '; sudah ada hasil lokal sebelum proses=' + hasilLokalAwal +
-          '; mendapat hasil definitif dari respons server pada proses ini=' + hasilServerBaru + '.');
+          '; hasil tersimpan dari jalur aplikasi=' + hasilDariAplikasi +
+          '; hasil tersimpan dari Background Sync sebelumnya=' + hasilDariBackgroundSync +
+          '; hasil lama tanpa penanda asal=' + hasilAsalTidakDiketahui +
+          '; total hasil lokal sebelum proses=' + hasilLokalAwal +
+          '; hasil definitif baru dari respons server pada proses ini=' + hasilServerBaru + '.');
         return;
       }
       await catatScan('mengirim', 'Mengirim ' + bagian.length + ' baris ke Supabase');
@@ -158,7 +170,7 @@ async function kirimScan() {
       }
       let n = 0;
       bagian.forEach((b, i) => {
-        if (res[i] && PASTI.includes(res[i].hasil)) { h[kunciScan(b.sek, b.row)] = res[i]; n++; }
+        if (res[i] && PASTI.includes(res[i].hasil)) { h[kunciScan(b.sek, b.row)] = Object.assign({}, res[i], { _asal_sinkronisasi: 'background_sync', _asal_waktu: Date.now() }); n++; }
       });
       if (n) {
         await idbScan('readwrite', (s) => s.put(h, 'hasil'));
