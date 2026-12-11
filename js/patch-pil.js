@@ -15,7 +15,7 @@ jadwal()})();
 
 /* Salinan antrean scan untuk dikirim service worker (Background Sync) */
 document.addEventListener('DOMContentLoaded',function(){
- if(!('serviceWorker' in navigator)||!('SyncManager' in window)||!navigator.locks||typeof aqTambah!=='function'||typeof aqTulis!=='function')return;
+ if(!('serviceWorker' in navigator)||!navigator.locks||typeof aqTambah!=='function'||typeof aqTulis!=='function')return;
  function idb(mode,kerja){return new Promise(function(ok,gagal){
   const o=indexedDB.open('scan_latar',1);
   o.onupgradeneeded=function(){o.result.createObjectStore('kv')};
@@ -62,12 +62,12 @@ document.addEventListener('DOMContentLoaded',function(){
    await idb('readwrite',function(st){return st.put({url:URL_SB,key:KEY_SB,token:sesi.access_token,exp:Number(sesi.expires_at||0)*1000,rows:rows},'data')});
    await idb('readwrite',function(st){return st.put(aktif,'hasil')});
   });
-  if(rows.length)await(await navigator.serviceWorker.ready).sync.register('kirim-scan');
+  if(rows.length){const reg=await navigator.serviceWorker.ready;if(!reg.sync||typeof reg.sync.register!=='function'){try{if(typeof toast==='function')toast('Browser ini tidak mendukung Background Sync. Scan tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(e){}return}await reg.sync.register('kirim-scan')}
  }
- function salin(){salinJanji=salinJanji.catch(function(){}).then(cermin).catch(function(){});return salinJanji}
+ function salin(){salinJanji=salinJanji.catch(function(){}).then(cermin).catch(function(e){try{if(typeof toast==='function'&&aqJumlah()>0)toast('Pendaftaran sinkronisasi latar gagal: '+String(e&&e.message||e)+'. Antrean tetap tersimpan di HP; buka aplikasi kembali saat internet tersedia.',false)}catch(x){}});return salinJanji}
  const tulisAsli=aqTulis;
  aqTulis=function(a){const ok=tulisAsli(a);if(ok)salin();return ok};
- document.addEventListener('visibilitychange',salin);
+ document.addEventListener('visibilitychange',salin);\n window.addEventListener('online',salin);\n window.addEventListener('pageshow',salin);
  db.auth.onAuthStateChange(function(){salin()});
  setTimeout(salin,6000);
 });
