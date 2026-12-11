@@ -29,7 +29,7 @@ document.addEventListener('DOMContentLoaded',function(){
  function waktu(v){try{return new Date(v).toLocaleString('id-ID')}catch(e){return '-'}}
  async function muat(){
   isi.textContent='Memeriksa catatan…';
-  const d=await baca('diag'),data=await baca('data');
+  const d=await baca('diag'),hal=await baca('diag_page'),data=await baca('data');
   let tags='tidak dapat diperiksa';
   try{const reg=await navigator.serviceWorker.getRegistration();if(reg&&reg.sync&&typeof reg.sync.getTags==='function'){const a=await reg.sync.getTags();tags=a.includes('kirim-scan')?'Masih menunggu':'Tidak ada tag menunggu / tidak didukung'}}catch(e){}
   if(!d){isi.textContent='Belum ada catatan dari Service Worker.\nStatus pendaftaran antrean: '+tags+'.\n'+(data?'Snapshot tersedia ('+(Array.isArray(data.rows)?data.rows.length:0)+' baris).':'Snapshot antrean belum tersedia.');return}
@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded',function(){
   o.onerror=function(){gagal(o.error)};
   o.onsuccess=function(){const d=o.result,t=d.transaction('kv',mode),r=kerja(t.objectStore('kv'));
    t.oncomplete=function(){d.close();ok(r&&r.result)};t.onerror=t.onabort=function(){d.close();gagal(t.error)}}})}
- const PASTI=['dicatat','sudah_tercatat','nonaktif','tidak_ditemukan'];
+ const PASTI=['dicatat','sudah_tercatat','nonaktif','tidak_ditemukan'];\n async function catatHalaman(status,detail){try{await idb('readwrite',function(st){return st.put({status:status,detail:String(detail||''),at:Date.now()},'diag_page')})}catch(e){}}
  const kunci=function(sek,r){return[sek,r.siswa_id,r.tanggal,r.jam_datang].join('|')};
  const dbqLama=dbq;
  dbq=function(p){
