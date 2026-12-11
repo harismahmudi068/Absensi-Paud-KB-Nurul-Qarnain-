@@ -110,6 +110,8 @@ class MainActivity : ComponentActivity() {
                 }
                 val release = connection.inputStream.bufferedReader().use { JSONObject(it.readText()) }
                 connection.disconnect()
+                getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                    .putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
                 val tag = release.optString("tag_name").removePrefix("v")
                 val assets = release.optJSONArray("assets") ?: return@Thread
                 var apkUrl: String? = null
@@ -171,7 +173,9 @@ class MainActivity : ComponentActivity() {
     private fun openDownloadedInstaller() {
         val file = java.io.File(getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), UPDATE_FILE)
         if (!file.exists()) return
-        if (!packageManager.canRequestPackageInstalls()) {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O &&
+            !packageManager.canRequestPackageInstalls()
+        ) {
             startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
             )
