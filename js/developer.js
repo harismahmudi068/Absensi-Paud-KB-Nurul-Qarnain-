@@ -26,7 +26,7 @@ async function runChecksDev(){const R=[],add=(l,n,d)=>R.push([l,n,d]);
  return R}
 const LV={ok:['Hadir','✓ Baik'],warn:['Terlambat','⚠ Perhatian'],err:['Sakit','✗ Masalah'],info:['Izin','ℹ Info']};
 let devTab='ringkas';
-let devRiwayatFilter={sekolah_id:'',tanggal_dari:'',tanggal_sampai:'',cari:'',sumber:''};
+let devRiwayatFilter={sekolah_id:'',tanggal:'',cari:'',sumber:''};
 let devRiwayatOffset=0;
 const MB=()=>{try{return !!sessionStorage.getItem('mode_bantuan')}catch(e){return false}};
 const hBT=()=>{try{const m=JSON.parse(sessionStorage.getItem('mode_bantuan')||'null'),t=m&&m.bantuan;return t?{'X-Bantuan':t}:{}}catch(e){return {}}};
@@ -675,8 +675,7 @@ async function muatRiwayatAbsensi(reset=true){
 function filterRiwayatAbsensi(){
  devRiwayatFilter={
   sekolah_id:($('#riwSekolah')||{}).value||'',
-  tanggal_dari:($('#riwDari')||{}).value||'',
-  tanggal_sampai:($('#riwSampai')||{}).value||'',
+  tanggal:($('#riwTanggal')||{}).value||'',
   cari:($('#riwCari')||{}).value||'',
   sumber:($('#riwSumber')||{}).value||''
  };
@@ -693,7 +692,7 @@ function devRiwayatAbsensi(){
   const tanggal=new Date(String(x.tanggal)+'T00:00:00+07:00').toLocaleDateString('id-ID');
   return '<tr><td>'+waktuId(x.waktu)+'</td><td><b>'+esc(sk?sk.nama:'Sekolah #'+x.sekolah_id)+'</b></td><td><b>'+esc(x.siswa_nama||'—')+'</b><div class="mu">ID siswa: '+esc(x.siswa_id)+'</div></td><td>'+esc(tanggal)+'</td><td>'+esc(statusRiwayatLabel(x.status_sebelum))+' → <b>'+esc(statusRiwayatLabel(x.status_sesudah))+'</b><div class="mu">'+esc(event)+'</div></td><td>'+esc(sumberRiwayatLabel(x.sumber))+'</td><td><b>'+esc(x.pencatat_nama||'Tidak teridentifikasi')+'</b>'+(x.pencatat_id?'<div class="mu">ID: '+esc(x.pencatat_id)+'</div>':'')+'</td></tr>';
  }).join('');
- return '<div class="panel"><div class="ph">🕘 Riwayat Penimpaan Absensi <button class="btn soft sm" onclick="guard(async()=>{await muatRiwayatAbsensi(true);renderV()})">↻ Perbarui</button></div><div class="pb"><div class="note">Menampilkan setiap penimpaan dan percobaan scan ulang yang ditolak, termasuk ketika statusnya sama. Riwayat disimpan maksimal 7 hari.</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px;margin:12px 0"><div class="fd"><label class="l">Sekolah</label><select id="riwSekolah" class="in">'+schoolOptions+'</select></div><div class="fd"><label class="l">Sumber pencatatan</label><select id="riwSumber" class="in">'+sumberOptions+'</select></div><div class="fd"><label class="l">Dari tanggal</label><input id="riwDari" class="in" type="date" value="'+esc(devRiwayatFilter.tanggal_dari)+'"></div><div class="fd"><label class="l">Sampai tanggal</label><input id="riwSampai" class="in" type="date" value="'+esc(devRiwayatFilter.tanggal_sampai)+'"></div><div class="fd"><label class="l">Cari nama anak</label><input id="riwCari" class="in" type="search" maxlength="80" placeholder="Ketik nama siswa" value="'+esc(devRiwayatFilter.cari)+'"></div></div><button class="btn primary" onclick="filterRiwayatAbsensi()">🔎 Terapkan filter</button><div class="note" style="margin:10px 0">Menampilkan '+rows.length+' catatan'+(S.devRiwayatHasMore?' (masih ada data berikutnya)':'')+'.</div>'+(rows.length?tab(['Waktu pencatatan','Sekolah','Anak','Tanggal absensi','Status lama → terbaru','Sumber','Dicatat oleh'],body):'<div class="note">Belum ada riwayat yang cocok dengan filter ini.</div>')+(S.devRiwayatHasMore?'<button class="btn soft" style="margin-top:10px" onclick="guard(async()=>{await muatRiwayatAbsensi(false);renderV()})">Muat 100 riwayat berikutnya</button>':'')+'</div></div>';
+ return '<div class="panel"><div class="ph">🕘 Riwayat Penimpaan Absensi <button class="btn soft sm" onclick="guard(async()=>{await muatRiwayatAbsensi(true);renderV()})">↻ Perbarui</button></div><div class="pb"><div class="note">Menampilkan setiap penimpaan dan percobaan scan ulang yang ditolak, termasuk ketika statusnya sama. Riwayat disimpan maksimal 7 hari.</div><div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px;margin:12px 0"><div class="fd"><label class="l">Sekolah</label><select id="riwSekolah" class="in">'+schoolOptions+'</select></div><div class="fd"><label class="l">Sumber pencatatan</label><select id="riwSumber" class="in">'+sumberOptions+'</select></div><div class="fd"><label class="l">Tanggal absensi</label>'+dt('date',devRiwayatFilter.tanggal,'','',{id:'riwTanggal',ph:'Semua tanggal'})+'</div><div class="fd"><label class="l">Cari nama anak</label><input id="riwCari" class="in" type="search" maxlength="80" placeholder="Ketik nama siswa" value="'+esc(devRiwayatFilter.cari)+'"></div></div><button class="btn primary" onclick="filterRiwayatAbsensi()">🔎 Terapkan filter</button><div class="note" style="margin:10px 0">Menampilkan '+rows.length+' catatan'+(S.devRiwayatHasMore?' (masih ada data berikutnya)':'')+'.</div>'+(rows.length?tab(['Waktu pencatatan','Sekolah','Anak','Tanggal absensi','Status lama → terbaru','Sumber','Dicatat oleh'],body):'<div class="note">Belum ada riwayat yang cocok dengan filter ini.</div>')+(S.devRiwayatHasMore?'<button class="btn soft" style="margin-top:10px" onclick="guard(async()=>{await muatRiwayatAbsensi(false);renderV()})">Muat 100 riwayat berikutnya</button>':'')+'</div></div>';
 }
 function devHapus(){const last=(S.devLog||[]).find(x=>x.aksi==='beritahu_kepala'),nk=(S.devSek||[]).filter(x=>x.status==='aktif'&&x.kepala_nama).length;
  const ret=RETENSI;
