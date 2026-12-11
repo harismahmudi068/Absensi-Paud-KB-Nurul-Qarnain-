@@ -11,7 +11,7 @@ setInterval(netProbe,5000);
 const sementaraErr=e=>{const m=String((e&&(e.message||e.details))||e||''),c=String((e&&(e.code||e.status))||'');return /jwt|expired|not authenticated|unauthorized|auth session|bad gateway|service unavailable|gateway|temporar|overload|too many|rate limit|upstream|unexpected token|<html|is not valid json/i.test(m)||/^(5\d\d|401|408|429|PGRST301)$/.test(c)};
 const jaringanErr=e=>{const m=String((e&&(e.message||e.details))||e||'');return navigator.onLine===false||/failed to fetch|networkerror|network request failed|load failed|fetch failed|timeout|timed out|offline|ERR_INTERNET|ERR_NETWORK/i.test(m)};
 const aqBaca=()=>{try{const a=JSON.parse(localStorage.getItem(AQ_K)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}};
-const aqTulis=a=>{try{if(a.length){const v=JSON.stringify(a);localStorage.setItem(AQ_K,v);return localStorage.getItem(AQ_K)===v}localStorage.removeItem(AQ_K);return localStorage.getItem(AQ_K)===null}catch(e){return false}};
+let aqTulis=a=>{try{if(a.length){const v=JSON.stringify(a);localStorage.setItem(AQ_K,v);return localStorage.getItem(AQ_K)===v}localStorage.removeItem(AQ_K);return localStorage.getItem(AQ_K)===null}catch(e){return false}};
 const aqJumlah=()=>aqBaca().filter(x=>x.sek===SEK).length;
 const aqTeks=()=>{const a=aqBaca().filter(z=>z&&z.row&&z.sek===SEK),off=netMati(),now=Date.now(),n=a.filter(z=>off||now-Date.parse(z.row.jam_datang)>4000).length;return n?'\u23F3 '+n+' scan belum terkirim ke server'+(off?', menunggu internet.':', sedang dikirim ulang.'):''};
 const aqHtml=()=>{const t=aqTeks();return `<div id="aqInfo" class="mu" style="display:${t?'block':'none'};text-align:center;margin-top:6px;color:#92400e;font-weight:700">${t}</div>`};
