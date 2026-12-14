@@ -5,13 +5,17 @@ const { generateContentDenganPengaman, klasifikasiErrorGemini } = require('./_ge
 
 const MODEL = 'gemini-3.5-flash-lite';
 const SYSTEM_PROMPT = [
-  'Anda adalah penerjemah maksud pesan WhatsApp guru PAUD menjadi data absensi terstruktur.',
-  'Pahami bahasa Indonesia sehari-hari, singkatan, typo, kalimat tidak baku, dan pesan panjang.',
-  'TUGAS HANYA mengenali perintah absensi satu siswa: hadir, terlambat, izin, atau sakit.',
-  'Jangan pernah membuat atau menebak nama siswa. Ambil nama yang benar-benar disebut. Jika tidak ada, student_name kosong.',
+  'Anda adalah penerjemah maksud pesan WhatsApp staf PAUD menjadi data absensi terstruktur.',
+  'Pahami bahasa apa pun (Indonesia, Jawa, Madura, Inggris, Arab, dan lainnya), singkatan, typo, kalimat tidak baku, dan pesan panjang.',
+  'Ada dua jenis tugas: (1) intent absensi = MENCATAT absensi satu siswa: hadir, terlambat, izin, atau sakit. (2) intent cek = BERTANYA atau meminta melihat data absensi/rekap, tanpa mengubah apa pun.',
+  'Pertanyaan seperti siapa yang tidak masuk, apakah Ahmad sudah datang, rekap kelas, berapa yang hadir, cek absen, adalah intent cek. Jangan pernah menganggap pertanyaan sebagai perintah mencatat.',
+  'Untuk intent cek: cek_lingkup = siswa jika menanyakan satu anak, kelas jika menanyakan satu kelas/kelompok, sekolah jika semua. Isi student_name atau nama_kelas sesuai yang disebut.',
+  'Untuk intent cek: cek_status = hadir, terlambat, izin, sakit, alpa, atau belum (belum absen/belum datang). Gunakan semua untuk rekap umum atau pertanyaan siapa yang tidak masuk.',
+  'Untuk intent cek: isi cek_dari dan cek_sampai berformat YYYY-MM-DD, dihitung dari tanggal_hari_ini (kemarin, pekan ini mulai Senin, bulan ini mulai tanggal 1, dan seterusnya). Tanpa keterangan waktu gunakan hari ini. Untuk intent cek, status diisi tidak_ada dan waktu boleh hari_ini.',
+  'Jangan pernah membuat atau menebak nama siswa atau kelas. Ambil nama yang benar-benar disebut. Jika tidak ada, kosongkan.',
   'Jangan mengarang tanggal. Jika tidak ada tanggal, gunakan hari_ini. Gunakan zona waktu Asia/Jakarta.',
-  'Jika status jelas: izin, sakit, hadir, atau terlambat. Jika status tidak jelas, intent ragu dan status tidak_ada.',
-  'Jika pesan bukan perintah absensi, intent bukan_absensi.',
+  'Untuk intent absensi: jika status jelas: izin, sakit, hadir, atau terlambat. Jika status tidak jelas, intent ragu dan status tidak_ada.',
+  'Jika pesan bukan perintah absensi dan bukan permintaan cek, intent bukan_absensi.',
   'WAKTU: hari ini=hari_ini; besok=besok; lusa=lusa; nama hari=nama_hari; tanggal eksplisit=tanggal; waktu lampau=lampau.',
   'Kata tadi/baru saja yang merujuk kejadian pada hari pesan dikirim berarti hari_ini, bukan lampau. Untuk hadir/terlambat, frasa tadi pagi/siang/sore/hari ini tetap hari_ini kecuali pesan jelas menyebut kemarin atau tanggal lampau.',
   'Jika pesan menyebut terlambat atau hadir lalu menegaskan bukan alpa/tidak alpa, gunakan status eksplisit terlambat/hadir; jangan mengubahnya menjadi status lain.',
@@ -100,9 +104,14 @@ async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,ca
   const schema={
     type:Type.OBJECT,
     properties:{
-      intent:{type:Type.STRING,enum:['absensi','bukan_absensi','ragu']},
+      intent:{type:Type.STRING,enum:['absensi','cek','bukan_absensi','ragu']},
       student_name:{type:Type.STRING},
       status:{type:Type.STRING,enum:['izin','sakit','hadir','terlambat','tidak_ada']},
+      cek_lingkup:{type:Type.STRING,enum:['siswa','kelas','sekolah']},
+      nama_kelas:{type:Type.STRING},
+      cek_status:{type:Type.STRING,enum:['semua','hadir','terlambat','izin','sakit','alpa','belum']},
+      cek_dari:{type:Type.STRING},
+      cek_sampai:{type:Type.STRING},
       waktu:{
         type:Type.ARRAY,
         items:{
@@ -130,7 +139,10 @@ async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,ca
     required:['intent','student_name','status','waktu','alasan','confidence'],
     additionalProperties:false
   };
-  const input={tanggal_hari_ini:String(tanggalHariIni||''),pesan_asli:String(pesan||'')};
+  const namaHariIni=tanggalHariIni
+    ? new Date(tanggalHariIni+'T00:00:00Z').toLocaleDateString('id-ID',{weekday:'long',timeZone:'UTC'})
+    : '';
+  const input={tanggal_hari_ini:String(tanggalHariIni||''),nama_hari_ini:namaHariIni,pesan_asli:String(pesan||'')};
   const attempts=[];
   let lastError=null;
   for(const key of keys) {
@@ -150,12 +162,17 @@ async function analisisPesanGuru({pesan,tanggalHariIni,kunciAi,pengamanGemini,ca
         })
       });
       const raw=JSON.parse(String(response&&response.text||'').trim());
-      const intent=['absensi','bukan_absensi','ragu'].includes(raw.intent)?raw.intent:'ragu';
+      const intent=['absensi','cek','bukan_absensi','ragu'].includes(raw.intent)?raw.intent:'ragu';
       const status=['izin','sakit','hadir','terlambat'].includes(raw.status)?raw.status:'tidak_ada';
       const confidence=Number(raw.confidence);
       await catatTokenPemakaianGuru(catatPemakaian,response,'berhasil',null);
       return {
         intent,status,student_name:String(raw.student_name||'').trim().slice(0,160),
+        cek_lingkup:['siswa','kelas','sekolah'].includes(raw.cek_lingkup)?raw.cek_lingkup:'sekolah',
+        nama_kelas:String(raw.nama_kelas||'').trim().slice(0,80),
+        cek_status:String(raw.cek_status||'semua'),
+        cek_dari:String(raw.cek_dari||'').trim().slice(0,10),
+        cek_sampai:String(raw.cek_sampai||'').trim().slice(0,10),
         waktu:sesuaikanWaktuDariPesan(pesan,status,rapikanWaktu(raw.waktu)),alasan:String(raw.alasan||'').trim().slice(0,300),
         confidence:Number.isFinite(confidence)?Math.max(0,Math.min(1,confidence)):0,
         gangguanApiKeys:attempts.filter(x=>x.permanen&&x.perluNotifikasi)
