@@ -1256,6 +1256,15 @@ async function prosesPesanGuru({pesan,dari,target,guru}) {
     return;
   }
 
+  if(hasilAI.intent==='cek') {
+    await require('./_CekAbsensiStaf').prosesCek({
+      hasil:hasilAI,pesan,dari,target,siswa:siswaSekolah||[],
+      sb,sid,tanggal,formatTanggal,ambilLibur,hariSekolah,
+      catatPesan,kirimBalasanGuru
+    });
+    return;
+  }
+
   if(hasilAI.intent!=='absensi') {
     await catatPesan(dari,pesan,hasilAI.intent==='bukan_absensi'?'Pesan staf bukan perintah absensi':'Maksud perintah absensi belum jelas',true);
     await kirimBalasanGuru(target,'Saya belum menemukan perintah absensi yang jelas. Silakan sebutkan nama siswa dan status *hadir, terlambat, izin,* atau *sakit*. Absensi belum diubah.');
